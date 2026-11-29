@@ -30,6 +30,10 @@ type fakeAppStoreConnect struct {
 	lastBetaGroupUpdate   betaGroupUpdateAttributes
 	betaGroupReads        int
 	createFailure         fakeCreateFailure
+	bundleIDState         *fakeBundleIDs
+	testers               fakeBetaTesterState
+
+	betaAppInfo fakeBetaAppInfo
 }
 
 type fakeCreateFailure int
@@ -87,6 +91,10 @@ func (f *fakeAppStoreConnect) handler() http.Handler {
 	mux.HandleFunc("GET /v1/betaGroups/{id}", f.getBetaGroup)
 	mux.HandleFunc("PATCH /v1/betaGroups/{id}", f.updateBetaGroup)
 	mux.HandleFunc("DELETE /v1/betaGroups/{id}", f.deleteBetaGroup)
+
+	f.registerBundleIDRoutes(mux)
+	f.registerBetaTesterRoutes(mux)
+	f.registerBetaAppInfoRoutes(mux)
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", fmt.Sprintf("no route for %s %s", r.Method, r.URL.Path))
