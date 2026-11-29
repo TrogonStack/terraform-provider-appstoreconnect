@@ -29,7 +29,3 @@ Create the key in App Store Connect under Users and Access > Integrations > App 
 ## Resources
 
 None yet.
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the development setup, test workflow, and release process.
