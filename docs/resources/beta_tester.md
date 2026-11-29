@@ -68,7 +68,7 @@ resource "appstoreconnect_beta_tester" "friend" {
 
 ### Required
 
-- `email` (String) The email address of the tester. Importing accepts the same value, so `terraform import <address> <email>` adopts a tester that already exists.
+- `email` (String) The email address of the tester. Changing only its letter case updates the state in place and sends no request. Importing accepts the same value, so `terraform import <address> <email>` adopts a tester that already exists.
 
 ### Optional
 

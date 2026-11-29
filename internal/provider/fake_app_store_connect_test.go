@@ -32,8 +32,13 @@ type fakeAppStoreConnect struct {
 	createFailure         fakeCreateFailure
 	bundleIDState         *fakeBundleIDs
 	testers               fakeBetaTesterState
+	signingState          *fakeSigning
 
 	betaAppInfo fakeBetaAppInfo
+	directory   fakeUserDirectory
+	appMetadata fakeAppMetadata
+
+	faults []*fakeFault
 }
 
 type fakeCreateFailure int
@@ -95,6 +100,9 @@ func (f *fakeAppStoreConnect) handler() http.Handler {
 	f.registerBundleIDRoutes(mux)
 	f.registerBetaTesterRoutes(mux)
 	f.registerBetaAppInfoRoutes(mux)
+	f.registerSigningRoutes(mux)
+	f.registerUserRoutes(mux)
+	f.registerAppMetadataRoutes(mux)
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", fmt.Sprintf("no route for %s %s", r.Method, r.URL.Path))
@@ -103,6 +111,9 @@ func (f *fakeAppStoreConnect) handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !f.authorized(r) {
 			writeError(w, http.StatusUnauthorized, "NOT_AUTHORIZED", "missing or invalid bearer token")
+			return
+		}
+		if f.injectFault(w, r) {
 			return
 		}
 		mux.ServeHTTP(w, r)

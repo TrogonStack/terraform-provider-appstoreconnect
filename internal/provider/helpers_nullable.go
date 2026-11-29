@@ -30,3 +30,12 @@ func changedAny(changes map[string]any, key string, plan, state types.String) {
 	}
 	changes[key] = nil
 }
+
+// plannedString is the value a configured optional string attribute has on the
+// API: a null one is the empty string.
+func plannedString(v types.String) string {
+	if v.IsNull() || v.IsUnknown() {
+		return ""
+	}
+	return v.ValueString()
+}
