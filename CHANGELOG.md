@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.0](https://github.com/TrogonStack/terraform-provider-appstoreconnect/compare/v0.1.0...v0.2.0) (2026-11-29)
+
+
+### Features
+
+* manage App IDs, beta testers and TestFlight review information ([#11](https://github.com/TrogonStack/terraform-provider-appstoreconnect/issues/11)) ([f75241e](https://github.com/TrogonStack/terraform-provider-appstoreconnect/commit/f75241e37c83a72f1a51c6826dcffc2b4b37f701))
+* manage signing assets, team users and App Store app setup ([#13](https://github.com/TrogonStack/terraform-provider-appstoreconnect/issues/13)) ([77541ec](https://github.com/TrogonStack/terraform-provider-appstoreconnect/commit/77541ec089a19e7d53fc8fe4833062b8f4bf1813))
+
 ## 0.1.0 (2026-10-05)
 
 
