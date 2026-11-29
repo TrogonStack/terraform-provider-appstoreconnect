@@ -152,6 +152,15 @@ func (p *appStoreConnectProvider) Resources(ctx context.Context) []func() resour
 		newBetaTester,
 		newBetaAppLocalization,
 		newBetaAppReviewDetail,
+		newCertificate,
+		newDevice,
+		newUserInvitation,
+		newUser,
+		newBetaRecruitmentCriteria,
+		newAppInfo,
+		newAppInfoLocalization,
+		newAgeRatingDeclaration,
+		newAppAvailability,
 	}
 }
 
