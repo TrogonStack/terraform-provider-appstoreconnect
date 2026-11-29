@@ -93,7 +93,7 @@ Creating the criteria is never retried, because App Store Connect can fail after
 			},
 			"last_modified_date": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "When the criteria were last modified, as an RFC 3339 timestamp.",
+				MarkdownDescription: "When the criteria were last modified, as the timestamp App Store Connect returns, unchanged.",
 			},
 		},
 	}
@@ -172,6 +172,14 @@ func (r *betaRecruitmentCriteriaResourceImpl) Create(ctx context.Context, req re
 	created, err := r.client.createBetaRecruitmentCriteria(ctx, groupID, filters)
 	if err != nil && createOutcomeUnknown(err) {
 		if adopted, lookupErr := r.client.getBetaGroupRecruitmentCriteria(ctx, groupID); lookupErr == nil && adopted != nil {
+			if !sameFilters(adopted.Attributes.DeviceFamilyOsVersionFilters, filters) {
+				// Keep the located criteria recoverable should the update fail.
+				resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), types.StringValue(adopted.ID))...)
+				resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("beta_group_id"), plan.BetaGroupId)...)
+				if resp.Diagnostics.HasError() {
+					return
+				}
+			}
 			created, err = r.adopt(ctx, adopted, filters)
 		}
 	}

@@ -85,7 +85,7 @@ Registering a device is never retried, because App Store Connect can fail after 
 			},
 			"device_class": computedString("The class of the device, for example `IPHONE`, `IPAD` or `MAC`."),
 			"model":        computedString("The model of the device."),
-			"added_date":   computedString("The date and time the device was registered, in RFC 3339 format."),
+			"added_date":   computedString("The date and time the device was registered, as the timestamp App Store Connect returns, unchanged."),
 		},
 	}
 }
@@ -140,7 +140,7 @@ func (r *deviceResourceImpl) Create(ctx context.Context, req resource.CreateRequ
 	if want != nil && *want != created.Attributes.Status {
 		updated, err := r.client.updateDevice(ctx, created.ID, deviceUpdateAttributes{Status: want})
 		if err != nil {
-			resp.Diagnostics.AddError("API Error", fmt.Sprintf("The device %s was registered but its status could not be set: %s", created.ID, err))
+			resp.Diagnostics.AddError("API Error", fmt.Sprintf("The device %s was registered but its status could not be set: %s\n\nTerraform now marks the resource as tainted, and the next apply would replace it and fail to register the same UDID again. To recover, run `terraform untaint <address>` and apply again: the update then sets the status.", created.ID, err))
 			return
 		}
 		applyDevice(&plan, updated)

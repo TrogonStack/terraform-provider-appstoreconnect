@@ -138,7 +138,7 @@ Creating a group is never retried, because App Store Connect can fail after it h
 			"created_date": schema.StringAttribute{
 				Computed:            true,
 				PlanModifiers:       keepString,
-				MarkdownDescription: "When the group was created, in RFC 3339 format.",
+				MarkdownDescription: "When the group was created, as the timestamp App Store Connect returns, unchanged.",
 			},
 		},
 	}
@@ -196,6 +196,8 @@ func (r *betaGroupResourceImpl) Create(ctx context.Context, req resource.CreateR
 		group, err = r.client.updateBetaGroup(ctx, created.ID, updateOnly)
 		if err != nil {
 			appendBetaGroupError(&resp.Diagnostics, "Unable to configure beta group after create", err, plan)
+			resp.Diagnostics.AddError("Beta Group Is Tainted",
+				fmt.Sprintf("The beta group %s was created but could not be configured, so Terraform marks it as tainted, and the next apply would replace it and fail on the group name that is already taken. To recover, run `terraform untaint <address>` and apply again: the update then applies the remaining settings.", created.ID))
 			return
 		}
 	}

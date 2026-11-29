@@ -104,6 +104,9 @@ func (r *appAvailabilityResourceImpl) ModifyPlan(ctx context.Context, req resour
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if plan.AppId.IsUnknown() || !plan.AppId.Equal(state.AppId) {
+		return
+	}
 	if plan.AvailableInNewTerritories.IsUnknown() || plan.AvailableInNewTerritories.Equal(state.AvailableInNewTerritories) {
 		return
 	}

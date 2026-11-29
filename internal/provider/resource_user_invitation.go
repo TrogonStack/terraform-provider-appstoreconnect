@@ -65,11 +65,11 @@ Creating an invitation is never retried, because App Store Connect can fail afte
 			"id": rsId(),
 			"email": schema.StringAttribute{
 				Required:      true,
-				PlanModifiers: replaceString,
+				PlanModifiers: []planmodifier.String{emailRequiresReplace()},
 				Validators: []validator.String{
 					stringvalidator.RegexMatches(emailPattern, "must be an email address"),
 				},
-				MarkdownDescription: "The email address to invite. Importing accepts the same value, so `terraform import <address> <email>` adopts a pending invitation.",
+				MarkdownDescription: "The email address to invite. Changing only its letter case updates the state in place and sends no request. Importing accepts the same value, so `terraform import <address> <email>` adopts a pending invitation.",
 			},
 			"first_name": schema.StringAttribute{
 				Required:            true,
@@ -123,7 +123,7 @@ Creating an invitation is never retried, because App Store Connect can fail afte
 			"expiration_date": schema.StringAttribute{
 				Computed:            true,
 				PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
-				MarkdownDescription: "When the invitation expires, as an RFC 3339 timestamp.",
+				MarkdownDescription: "When the invitation expires, as the timestamp App Store Connect returns, unchanged.",
 			},
 		},
 	}
@@ -165,13 +165,26 @@ func (r *userInvitationResourceImpl) Create(ctx context.Context, req resource.Cr
 		ProvisioningAllowed: optionalBool(plan.ProvisioningAllowed),
 	}
 	created, err := r.client.createUserInvitation(ctx, attributes, visibleApps)
+	// adoptedApps holds the visible apps of an invitation adopted after a
+	// failed create, as the API reports them.
+	var adoptedApps *[]string
 	if err != nil && createOutcomeUnknown(err) {
 		if adopted, lookupErr := r.client.findUserInvitationByEmail(ctx, email); lookupErr == nil && adopted != nil {
 			if !invitationMatches(adopted, attributes) {
 				resp.Diagnostics.AddError("Conflicting User Invitation", fmt.Sprintf("Creating the user invitation failed with %q, and an invitation for %s (ID %s) exists with a different name or roles, so it was not adopted. Cancel it or import it, then apply again.", err, email, adopted.ID))
 				return
 			}
-			created, err = adopted, nil
+			var apps []string
+			apps, lookupErr = r.client.listUserInvitationVisibleAppIDs(ctx, adopted.ID)
+			if lookupErr != nil {
+				resp.Diagnostics.AddError("API Error", fmt.Sprintf("Creating the user invitation failed with %q, and the visible apps of the invitation for %s (ID %s) could not be read to check it: %s", err, email, adopted.ID, lookupErr))
+				return
+			}
+			if visibleAppsManaged && !sameStrings(apps, visibleApps) {
+				resp.Diagnostics.AddError("Conflicting User Invitation", fmt.Sprintf("Creating the user invitation failed with %q, and an invitation for %s (ID %s) exists with different visible apps, so it was not adopted. Import it with `terraform import <address> %s`, review the differences and apply again.", err, email, adopted.ID, email))
+				return
+			}
+			created, err, adoptedApps = adopted, nil, &apps
 		}
 	}
 	if err != nil {
@@ -183,13 +196,18 @@ func (r *userInvitationResourceImpl) Create(ctx context.Context, req resource.Cr
 		return
 	}
 
-	current, err := r.client.listUserInvitationVisibleAppIDs(ctx, created.ID)
-	if err != nil {
-		resp.Diagnostics.AddError("API Error", fmt.Sprintf("Unable to read the visible apps of the created user invitation: %s", err))
-		return
-	}
-	if visibleAppsManaged {
-		current = visibleApps
+	var current []string
+	if adoptedApps != nil {
+		current = *adoptedApps
+	} else {
+		current, err = r.client.listUserInvitationVisibleAppIDs(ctx, created.ID)
+		if err != nil {
+			resp.Diagnostics.AddError("API Error", fmt.Sprintf("Unable to read the visible apps of the created user invitation: %s", err))
+			return
+		}
+		if visibleAppsManaged {
+			current = visibleApps
+		}
 	}
 	applyUserInvitation(&plan, created)
 	plan.VisibleAppIds = stringSetOf(current)

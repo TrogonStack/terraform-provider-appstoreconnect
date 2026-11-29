@@ -70,7 +70,7 @@ resource "appstoreconnect_certificate" "development" {
 
 - `certificate_content` (String) The issued certificate as base64 encoded DER, as returned by App Store Connect.
 - `display_name` (String) The display name of the certificate.
-- `expiration_date` (String) The date and time the certificate expires, in RFC 3339 format.
+- `expiration_date` (String) The date and time the certificate expires, as the timestamp App Store Connect returns, unchanged.
 - `id` (String) The unique ID of this resource.
 - `name` (String) The name of the certificate.
 - `platform` (String) The platform of the certificate: `IOS`, `MAC_OS` or `UNIVERSAL`.

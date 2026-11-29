@@ -62,11 +62,11 @@ Only the attributes you set are managed. ` + "`roles`, `all_apps_visible`, `prov
 			"id": rsId(),
 			"email": schema.StringAttribute{
 				Required:      true,
-				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				PlanModifiers: []planmodifier.String{emailRequiresReplace()},
 				Validators: []validator.String{
 					stringvalidator.RegexMatches(emailPattern, "must be an email address"),
 				},
-				MarkdownDescription: "The email address of the user, which is the user's `username` in App Store Connect. The match is case-insensitive. Importing accepts the same value, so `terraform import <address> <email>` adopts the user.",
+				MarkdownDescription: "The email address of the user, which is the user's `username` in App Store Connect. The match is case-insensitive, and changing only its letter case updates the state in place and sends no request. Importing accepts the same value, so `terraform import <address> <email>` adopts the user.",
 			},
 			"username": schema.StringAttribute{
 				Computed:            true,

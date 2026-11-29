@@ -47,7 +47,7 @@ resource "appstoreconnect_user_invitation" "teammate" {
 
 ### Required
 
-- `email` (String) The email address to invite. Importing accepts the same value, so `terraform import <address> <email>` adopts a pending invitation.
+- `email` (String) The email address to invite. Changing only its letter case updates the state in place and sends no request. Importing accepts the same value, so `terraform import <address> <email>` adopts a pending invitation.
 - `first_name` (String) The invited person's first name. A change cancels the invitation and sends a new one.
 - `last_name` (String) The invited person's last name. A change cancels the invitation and sends a new one.
 - `roles` (Set of String) The roles the user receives once the invitation is accepted. Each one of: `ADMIN`, `FINANCE`, `ACCOUNT_HOLDER`, `SALES`, `MARKETING`, `APP_MANAGER`, `DEVELOPER`, `ACCESS_TO_REPORTS`, `CUSTOMER_SUPPORT`, `CREATE_APPS`, `CLOUD_MANAGED_DEVELOPER_ID`, `CLOUD_MANAGED_APP_DISTRIBUTION`, `GENERATE_INDIVIDUAL_KEYS`. A change cancels the invitation and sends a new one.
@@ -60,7 +60,7 @@ resource "appstoreconnect_user_invitation" "teammate" {
 
 ### Read-Only
 
-- `expiration_date` (String) When the invitation expires, as an RFC 3339 timestamp.
+- `expiration_date` (String) When the invitation expires, as the timestamp App Store Connect returns, unchanged.
 - `id` (String) The unique ID of this resource.
 
 ## Import

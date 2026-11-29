@@ -70,11 +70,11 @@ Creating a tester is never retried, because App Store Connect can fail after it 
 			"id": rsId(),
 			"email": schema.StringAttribute{
 				Required:      true,
-				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				PlanModifiers: []planmodifier.String{emailRequiresReplace()},
 				Validators: []validator.String{
 					stringvalidator.RegexMatches(emailPattern, "must be an email address"),
 				},
-				MarkdownDescription: "The email address of the tester. Importing accepts the same value, so `terraform import <address> <email>` adopts a tester that already exists.",
+				MarkdownDescription: "The email address of the tester. Changing only its letter case updates the state in place and sends no request. Importing accepts the same value, so `terraform import <address> <email>` adopts a tester that already exists.",
 			},
 			"first_name": schema.StringAttribute{
 				Optional:            true,

@@ -45,7 +45,7 @@ resource "appstoreconnect_user" "teammate" {
 
 ### Required
 
-- `email` (String) The email address of the user, which is the user's `username` in App Store Connect. The match is case-insensitive. Importing accepts the same value, so `terraform import <address> <email>` adopts the user.
+- `email` (String) The email address of the user, which is the user's `username` in App Store Connect. The match is case-insensitive, and changing only its letter case updates the state in place and sends no request. Importing accepts the same value, so `terraform import <address> <email>` adopts the user.
 
 ### Optional
 

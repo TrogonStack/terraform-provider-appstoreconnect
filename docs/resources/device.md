@@ -44,7 +44,7 @@ resource "appstoreconnect_device" "test_phone" {
 
 ### Read-Only
 
-- `added_date` (String) The date and time the device was registered, in RFC 3339 format.
+- `added_date` (String) The date and time the device was registered, as the timestamp App Store Connect returns, unchanged.
 - `device_class` (String) The class of the device, for example `IPHONE`, `IPAD` or `MAC`.
 - `id` (String) The unique ID of this resource.
 - `model` (String) The model of the device.

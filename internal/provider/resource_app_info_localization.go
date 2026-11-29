@@ -149,6 +149,10 @@ func (r *appInfoLocalizationResourceImpl) Create(ctx context.Context, req resour
 	})
 	if err != nil && createOutcomeUnknown(err) {
 		if adopted, lookupErr := r.client.findAppInfoLocalizationByLocale(ctx, info.ID, plan.Locale.ValueString()); lookupErr == nil && adopted != nil {
+			if !appInfoLocalizationMatches(adopted, plan) {
+				resp.Diagnostics.AddError("Conflicting App Info Localization", fmt.Sprintf("Creating the app info localization failed with %q, and a localization for locale %s (ID %s) exists with different values, so it was not adopted. Import it with `terraform import <address> %s/%s`, review the differences and apply again.", err, plan.Locale.ValueString(), adopted.ID, appID, plan.Locale.ValueString()))
+				return
+			}
 			created, err = adopted, nil
 		}
 	}
@@ -164,6 +168,15 @@ func (r *appInfoLocalizationResourceImpl) Create(ctx context.Context, req resour
 	}
 	applyAppInfoLocalization(&plan, created)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+func appInfoLocalizationMatches(localization *appInfoLocalizationResource, plan appInfoLocalizationResourceModel) bool {
+	a := localization.Attributes
+	return a.Name == plan.Name.ValueString() &&
+		a.Subtitle == plannedString(plan.Subtitle) &&
+		a.PrivacyPolicyURL == plannedString(plan.PrivacyPolicyUrl) &&
+		a.PrivacyChoicesURL == plannedString(plan.PrivacyChoicesUrl) &&
+		a.PrivacyPolicyText == plannedString(plan.PrivacyPolicyText)
 }
 
 func (r *appInfoLocalizationResourceImpl) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {

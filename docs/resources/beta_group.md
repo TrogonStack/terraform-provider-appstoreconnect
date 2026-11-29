@@ -64,7 +64,7 @@ resource "appstoreconnect_beta_group" "external" {
 
 ### Read-Only
 
-- `created_date` (String) When the group was created, in RFC 3339 format.
+- `created_date` (String) When the group was created, as the timestamp App Store Connect returns, unchanged.
 - `id` (String) The unique ID of this resource.
 - `public_link` (String) The public TestFlight link, when enabled.
 - `public_link_id` (String) The ID of the public TestFlight link, when enabled.

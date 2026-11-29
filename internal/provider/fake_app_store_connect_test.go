@@ -37,6 +37,8 @@ type fakeAppStoreConnect struct {
 	betaAppInfo fakeBetaAppInfo
 	directory   fakeUserDirectory
 	appMetadata fakeAppMetadata
+
+	faults []*fakeFault
 }
 
 type fakeCreateFailure int
@@ -109,6 +111,9 @@ func (f *fakeAppStoreConnect) handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !f.authorized(r) {
 			writeError(w, http.StatusUnauthorized, "NOT_AUTHORIZED", "missing or invalid bearer token")
+			return
+		}
+		if f.injectFault(w, r) {
 			return
 		}
 		mux.ServeHTTP(w, r)

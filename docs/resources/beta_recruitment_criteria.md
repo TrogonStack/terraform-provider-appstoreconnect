@@ -59,7 +59,7 @@ resource "appstoreconnect_beta_recruitment_criteria" "public" {
 ### Read-Only
 
 - `id` (String) The unique ID of this resource.
-- `last_modified_date` (String) When the criteria were last modified, as an RFC 3339 timestamp.
+- `last_modified_date` (String) When the criteria were last modified, as the timestamp App Store Connect returns, unchanged.
 
 <a id="nestedatt--device_family_os_versions"></a>
 ### Nested Schema for `device_family_os_versions`

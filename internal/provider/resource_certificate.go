@@ -115,7 +115,7 @@ Certificate types that belong to a merchant ID or a pass type ID are not support
 			"display_name":        computedString("The display name of the certificate."),
 			"serial_number":       computedString("The serial number of the certificate."),
 			"platform":            computedString("The platform of the certificate: `IOS`, `MAC_OS` or `UNIVERSAL`."),
-			"expiration_date":     computedString("The date and time the certificate expires, in RFC 3339 format."),
+			"expiration_date":     computedString("The date and time the certificate expires, as the timestamp App Store Connect returns, unchanged."),
 			"certificate_content": computedString("The issued certificate as base64 encoded DER, as returned by App Store Connect."),
 		},
 	}
@@ -164,7 +164,7 @@ func (r *certificateResourceImpl) Create(ctx context.Context, req resource.Creat
 	if want != nil && (created.Attributes.Activated == nil || *created.Attributes.Activated != *want) {
 		updated, err := r.client.updateCertificate(ctx, created.ID, certificateUpdateAttributes{Activated: want})
 		if err != nil {
-			resp.Diagnostics.AddError("API Error", fmt.Sprintf("The certificate %s was created but activated could not be set: %s", created.ID, err))
+			resp.Diagnostics.AddError("API Error", fmt.Sprintf("The certificate %s was created but activated could not be set: %s\n\nTerraform now marks the resource as tainted, and the next apply would revoke it and issue another certificate. To recover, run `terraform untaint <address>` and apply again: the update then sets activated.", created.ID, err))
 			return
 		}
 		applyCertificate(&plan, updated)

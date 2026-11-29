@@ -283,6 +283,8 @@ func (r *ageRatingDeclarationResourceImpl) Create(ctx context.Context, req resou
 	plan.id = types.StringValue(declaration.ID)
 	plan.appInfoID = types.StringValue(info.ID)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), plan.id)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("app_id"), plan.appID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("app_info_id"), plan.appInfoID)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}

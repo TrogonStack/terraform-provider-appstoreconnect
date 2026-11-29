@@ -128,6 +128,10 @@ func (r *betaAppLocalizationResourceImpl) Create(ctx context.Context, req resour
 	})
 	if err != nil && createOutcomeUnknown(err) {
 		if adopted, lookupErr := r.client.findBetaAppLocalizationByLocale(ctx, plan.AppId.ValueString(), plan.Locale.ValueString()); lookupErr == nil && adopted != nil {
+			if !betaAppLocalizationMatches(adopted, plan) {
+				resp.Diagnostics.AddError("Conflicting Beta App Localization", fmt.Sprintf("Creating the beta app localization failed with %q, and a localization for locale %s (ID %s) exists with different values, so it was not adopted. Import it with `terraform import <address> %s/%s`, review the differences and apply again.", err, plan.Locale.ValueString(), adopted.ID, plan.AppId.ValueString(), plan.Locale.ValueString()))
+				return
+			}
 			created, err = adopted, nil
 		}
 	}
@@ -143,6 +147,15 @@ func (r *betaAppLocalizationResourceImpl) Create(ctx context.Context, req resour
 	}
 	applyBetaAppLocalization(&plan, created)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+func betaAppLocalizationMatches(localization *betaAppLocalizationResource, plan betaAppLocalizationResourceModel) bool {
+	a := localization.Attributes
+	return a.Description == plannedString(plan.Description) &&
+		a.FeedbackEmail == plannedString(plan.FeedbackEmail) &&
+		a.MarketingURL == plannedString(plan.MarketingUrl) &&
+		a.PrivacyPolicyURL == plannedString(plan.PrivacyPolicyUrl) &&
+		a.TvOsPrivacyPolicy == plannedString(plan.TvOsPrivacyPolicy)
 }
 
 func (r *betaAppLocalizationResourceImpl) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
