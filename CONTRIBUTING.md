@@ -38,7 +38,7 @@ On a missing object, use the shared `isNotFound(err)` helper, which unwraps with
 
 ## Commits
 
-Commits follow [Conventional Commits](https://www.conventionalcommits.org) and require a [DCO](https://developercertificate.org) sign-off:
+Commits follow [Conventional Commits](https://www.conventionalcommits.org) and require a [DCO](https://developercertificate.org) sign-off, except release commits that the release GitHub App creates:
 
 ```bash
 git commit -s -m "fix(client): follow pagination links on the API host only"
