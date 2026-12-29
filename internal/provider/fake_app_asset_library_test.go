@@ -6,7 +6,6 @@ import (
 	"io"
 	"maps"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strconv"
@@ -96,16 +95,15 @@ func fakeLibraryID(appID string) string {
 func setupAssetLibraryFake(t *testing.T) *fakeAppStoreConnect {
 	t.Helper()
 	fake := setupFake(t)
-	assets := httptest.NewServer(http.HandlerFunc(fake.serveAsset))
-	t.Cleanup(assets.Close)
+
 	fake.mu.Lock()
 	fake.initAssetLibrary()
-	fake.assetLibrary.assetURL = assets.URL
+	fake.assetLibrary.assetURL = testAssetURL
 	fake.mu.Unlock()
 
 	savedPoll, savedClient := imageProcessingPoll, assetUploadClient
 	imageProcessingPoll = time.Millisecond
-	assetUploadClient = newAssetUploadClient()
+	assetUploadClient = testAssetClient(t, fake.serveAsset)
 	retrying := assetUploadClient.Transport.(*retryablehttp.RoundTripper).Client
 	retrying.RetryWaitMin, retrying.RetryWaitMax = time.Millisecond, time.Millisecond
 	t.Cleanup(func() { imageProcessingPoll, assetUploadClient = savedPoll, savedClient })

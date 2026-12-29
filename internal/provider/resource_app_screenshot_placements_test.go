@@ -732,3 +732,47 @@ func TestUploadAssetRejectsOperationsOutsideTheFile(t *testing.T) {
 		}
 	}
 }
+
+func TestReadScreenshotRejectsInvalidFiles(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "a.png")
+	if err := os.WriteFile(path, []byte("plain text"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{dir, path} {
+		if _, err := readScreenshot(name); err == nil {
+			t.Fatal("accepted an invalid screenshot")
+		}
+	}
+	if err := os.Truncate(path, maxScreenshotBytes+1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readScreenshot(path); err == nil || !strings.Contains(err.Error(), "64 MiB") {
+		t.Fatal("expected file size rejection")
+	}
+}
+
+func TestUnusableImageCannotReplacePlacements(t *testing.T) {
+	for _, state := range []string{"", imageStateArchived, "REJECTED", "UNKNOWN"} {
+		image := &appAssetLibraryImageResource{Attributes: appAssetLibraryImageAttributes{State: state}}
+		if _, err := (&apiClient{}).waitForImageProcessing(t.Context(), image); err == nil {
+			t.Errorf("accepted state %q", state)
+		}
+	}
+}
+
+func TestAccAppScreenshotPlacements_FailedCreatePreservesCopiedPlacements(t *testing.T) {
+	fake := setupAssetLibraryFake(t)
+	appID, _, localizationID := seedScreenshotLocalization(fake)
+	existing := fake.addLibraryImage(appID, "original.png", "original.png", screenshotBytes("original.png"), "APPROVED")
+	fake.addPlacement(localizationID, "APP_SCREENSHOT", iphoneGroup, existing)
+	file := screenshotFiles(t, "replacement.png")["replacement.png"]
+	config := strings.ReplaceAll(appScreenshotPlacementsConfig(localizationID, iphoneGroup, file), fmt.Sprintf("filemd5(%q)", file), fmt.Sprintf("%q", screenshotChecksum("wrong.png")))
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps:                    []resource.TestStep{{Config: config, ExpectError: regexp.MustCompile("(?s)MD5.*configured")}},
+	})
+	if err := expectPlacementCounts(fake, placementCounts{})(nil); err != nil {
+		t.Fatal(err)
+	}
+}

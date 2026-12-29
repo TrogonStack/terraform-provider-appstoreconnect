@@ -127,14 +127,13 @@ type appAssetLibraryImageAttributes struct {
 	UploadOperations []uploadOperation `json:"uploadOperations,omitempty"`
 }
 
-// usable tells whether a placement may show the image: it is not a failed or
-// unfinished upload and was not archived.
+// Only known processed states can replace current screenshots (AppAssetLibraryAssetState).
 func (a appAssetLibraryImageAttributes) usable() bool {
 	switch a.State {
-	case imageStateAwaitingUpload, imageStateFailed, imageStateArchived:
-		return false
+	case "COMPLETE", "PREPARE_FOR_SUBMISSION", "READY_FOR_REVIEW", "WAITING_FOR_REVIEW", "IN_REVIEW", "ACCEPTED", "APPROVED":
+		return true
 	}
-	return true
+	return false
 }
 
 type appAssetLibraryImageResource struct {
@@ -252,6 +251,9 @@ func (c *apiClient) waitForImageProcessing(ctx context.Context, image *appAssetL
 			return image, fmt.Errorf("processing the image %s (%s) failed in App Store Connect: %s", image.ID, image.Attributes.FileName, stateDetailsText(image.Attributes.StateDetails))
 		case imageStateAwaitingUpload, imageStateUploadComplete:
 		default:
+			if !image.Attributes.usable() {
+				return image, fmt.Errorf("refusing to place image %s in state %q", image.ID, image.Attributes.State)
+			}
 			return image, nil
 		}
 		if time.Now().After(deadline) {

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -25,6 +26,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -81,7 +83,7 @@ App Store Connect keeps an app's images once, in the app's asset library, and sh
 
 Changing ` + "`app_store_version_localization_id`" + `, ` + "`placement_type`" + ` or ` + "`placement_group`" + ` replaces the resource. The images are changed in place. App Store Connect only accepts placement changes on an editable version. ` + editableAppStoreVersionRule + `
 
-Each image is a local ` + "`file`" + ` with its MD5 ` + "`checksum`" + `, which the configuration passes as ` + "`filemd5(file)`" + `. App Store Connect keeps no checksum of a library image, so the provider names each image it uploads ` + "`md5:<checksum>`" + ` (the image's ` + "`referenceName`" + `), and reads the checksum of a placed image from that name; App Store Connect adds ` + "` (n)`" + ` to a name that is taken, which the provider reads as the same checksum. An image whose name carries no checksum, such as one uploaded through screenshot sets or in App Store Connect (its name is then its file name), an image that failed processing and a failed placement are read with an empty checksum, so the next apply places the configured image instead. ` + "`file`" + ` is read only when its image has to be uploaded, and the upload fails when the file's checksum no longer matches the configured one.
+Each image is a local ` + "`file`" + ` with its MD5 ` + "`checksum`" + `, which the configuration passes as ` + "`filemd5(file)`" + `. App Store Connect keeps no checksum of a library image, so the provider names each image it uploads ` + "`md5:<checksum>`" + ` (the image's ` + "`referenceName`" + `), and reads the checksum of a placed image from that name; App Store Connect adds ` + "` (n)`" + ` to a name that is taken, which the provider reads as the same checksum. An image whose name carries no checksum, such as one uploaded through screenshot sets or in App Store Connect (its name is then its file name), an image that failed processing and a failed placement are read with an empty checksum, so the next apply places the configured image instead. ` + "`file`" + ` must be a regular PNG or JPEG file of at most 64 MiB (a provider memory limit). Before changing placements, the provider checks the file and checksum for each missing placement. Uploads require HTTPS PUTs to subdomains of blobstore.apple.com, as in Apple's [asset upload example](https://developer.apple.com/documentation/appstoreconnectapi/uploading-assets-to-app-store-connect). The provider refuses redirects.
 
 Applying changes only what differs. The provider keeps every placement whose image has a configured checksum, in the configured order. For each missing image it looks for an image named with its checksum in the app's asset library and places that one, so an image is uploaded once and shared by every version and localization that shows it. Otherwise it reserves the image in the library with its file name, size and name, sends the file's parts to the upload URLs App Store Connect gives (without the API's token; each part is retried on server and network errors), commits it, and waits up to 10 minutes until App Store Connect has processed it (its state is past ` + "`UPLOAD_COMPLETE`" + `; the specification does not describe the states, and the image's review follows the version's). An image that fails processing fails the apply and is deleted from the library. The provider then deletes the placements that are not configured, places the missing images, and, when the placements are not in the configured order, sends one placement ordering request. Reordering alone sends nothing but that request. Creates that fail with a server or network error, a rate limit or a passing 401 are retried like other creates, after looking for what the failed request may have stored.
 
@@ -124,7 +126,7 @@ Destroying the resource deletes its placements; the library images stay, since o
 						"file": schema.StringAttribute{
 							Required:            true,
 							Validators:          []validator.String{stringvalidator.LengthAtLeast(1)},
-							MarkdownDescription: "The path of the image file. Its base name is the image's file name in App Store Connect. Read only when the image is uploaded; after an import it is empty until the next apply.",
+							MarkdownDescription: "The path of the image file. Its base name is the image's file name in App Store Connect. Checked when its placement is missing. After an import it is empty until the next apply.",
 						},
 						"checksum": schema.StringAttribute{
 							Required: true,
@@ -237,19 +239,16 @@ func (r *appScreenshotPlacementsResource) Update(ctx context.Context, req resour
 	r.apply(ctx, &plan, wanted, &resp.State, &resp.Diagnostics)
 }
 
-// stateSetter is the part of a response's state that apply writes.
-type stateSetter interface {
-	Set(ctx context.Context, val any) diag.Diagnostics
-}
-
-// apply brings the placements in line with the plan and records the result.
-// When that fails, it records what App Store Connect has instead, so that the
-// next plan shows what is left to do.
-func (r *appScreenshotPlacementsResource) apply(ctx context.Context, plan *appScreenshotPlacementsModel, wanted []screenshotImageModel, state stateSetter, diags *diag.Diagnostics) {
+func (r *appScreenshotPlacementsResource) apply(ctx context.Context, plan *appScreenshotPlacementsModel, wanted []screenshotImageModel, state *tfsdk.State, diags *diag.Diagnostics) {
 	imageIDs, err := r.reconcile(ctx, plan, wanted)
 	if err != nil {
 		diags.AddError("Unable to update the screenshots", fmt.Sprintf("Placement group %s of App Store version localization %s: %s",
 			plan.PlacementGroup.ValueString(), plan.AppStoreVersionLocalizationId.ValueString(), err))
+		// A failed create taints any saved state. A later destroy would
+		// then delete placements copied from a previous version.
+		if state.Raw.IsNull() {
+			return
+		}
 		if placements, listErr := r.list(ctx, plan); listErr == nil {
 			plan.Images = imagesFromPlacements(ctx, placements, wanted, diags)
 			diags.Append(state.Set(ctx, plan)...)
@@ -304,6 +303,37 @@ func imagesFromPlacements(ctx context.Context, placements []screenshotPlacement,
 	return list
 }
 
+// Bound memory while preflighting all files before changing any placements.
+const maxScreenshotBytes = 64 << 20
+
+func readScreenshot(name string) ([]byte, error) {
+	info, err := os.Stat(name)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Size() > maxScreenshotBytes {
+		return nil, errors.New("expected a regular screenshot file of at most 64 MiB")
+	}
+	file, err := os.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = file.Close() }()
+	data, err := io.ReadAll(io.LimitReader(file, maxScreenshotBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxScreenshotBytes {
+		return nil, errors.New("screenshot exceeds 64 MiB")
+	}
+	switch http.DetectContentType(data) {
+	case "image/png", "image/jpeg":
+		return data, nil
+	default:
+		return nil, errors.New("expected a PNG or JPEG screenshot")
+	}
+}
+
 // reconcile changes the placements to the wanted images, in order, and returns
 // the IDs of the images. It keeps every placement whose image has a wanted
 // checksum, finds or uploads the missing images, deletes the other
@@ -339,7 +369,7 @@ func (r *appScreenshotPlacementsResource) reconcile(ctx context.Context, m *appS
 			continue
 		}
 		missing = true
-		data, err := os.ReadFile(w.File.ValueString())
+		data, err := readScreenshot(w.File.ValueString())
 		if err != nil {
 			return nil, fmt.Errorf("reading image %d: %w", i+1, err)
 		}
@@ -470,7 +500,7 @@ func (r *appScreenshotPlacementsResource) libraryImage(ctx context.Context, libr
 		return "", fmt.Errorf("looking for the image %s in the asset library: %w", name, err)
 	}
 	for i := range found {
-		if found[i].Attributes.usable() {
+		if found[i].Attributes.usable() || found[i].Attributes.State == imageStateUploadComplete {
 			image, err := r.client.waitForImageProcessing(ctx, &found[i])
 			if err != nil {
 				return "", err

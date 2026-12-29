@@ -136,9 +136,12 @@ var assetUploadClient = newAssetUploadClient()
 func newAssetUploadClient() *http.Client {
 	client := retryablehttp.NewClient()
 	client.HTTPClient.Timeout = assetUploadTimeout
+	// Both net/http clients can follow a 307 or 308 and resend the image.
+	refuse := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	client.HTTPClient.CheckRedirect = refuse
 	client.RetryMax = 5
 	client.CheckRetry = retryablehttp.DefaultRetryPolicy
 	client.ErrorHandler = retryablehttp.PassthroughErrorHandler
 	client.Logger = nil
-	return &http.Client{Transport: &retryablehttp.RoundTripper{Client: client}}
+	return &http.Client{Transport: &retryablehttp.RoundTripper{Client: client}, CheckRedirect: refuse}
 }

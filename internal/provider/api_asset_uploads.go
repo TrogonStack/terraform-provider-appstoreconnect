@@ -2,12 +2,13 @@ package provider
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -26,47 +27,56 @@ type uploadOperation struct {
 	RequestHeaders []httpHeader `json:"requestHeaders,omitempty"`
 }
 
-// maxAssetErrorBytes caps how much of a failed upload's answer goes into the
-// error.
-const maxAssetErrorBytes = 512
+// Apple describes the signed Blob Storage PUTs in "Uploading assets to App Store Connect".
+// Check the entire reservation before sending any of the file.
+func validateUploadOperations(operations []uploadOperation, size int64) error {
+	parts := slices.Clone(operations)
+	slices.SortFunc(parts, func(a, b uploadOperation) int { return cmp.Compare(a.Offset, b.Offset) })
+	var next int64
+	for _, op := range parts {
+		if op.Offset != next || op.Length <= 0 || op.Length > size-next {
+			return errors.New("upload operations must cover each byte of the file exactly once")
+		}
+		next += op.Length
+		target, err := url.Parse(op.URL)
+		if err != nil || target.Scheme != "https" || target.User != nil || (target.Port() != "" && target.Port() != "443") || target.Fragment != "" ||
+			!strings.HasSuffix(strings.ToLower(target.Hostname()), ".blobstore.apple.com") {
+			return errors.New("expected an HTTPS upload URL on Apple Blob Storage")
+		}
+		if op.Method != http.MethodPut {
+			return errors.New("expected a PUT upload operation")
+		}
+	}
+	if next != size || size == 0 {
+		return errors.New("incomplete upload operations")
+	}
+	return nil
+}
 
-// uploadAsset carries out the upload operations App Store Connect gave for an
-// asset, each sending its part of data to the URL it names. The requests go to
-// Apple's asset storage, not to the API, so they carry only the operation's
-// own headers and never the API's bearer token.
 func uploadAsset(ctx context.Context, client *http.Client, operations []uploadOperation, data []byte) error {
-	if len(operations) == 0 {
-		return errors.New("the asset came without upload operations")
+	if err := validateUploadOperations(operations, int64(len(data))); err != nil {
+		return err
 	}
 	for i, op := range operations {
-		if op.Offset < 0 || op.Length < 0 || op.Offset+op.Length > int64(len(data)) {
-			return fmt.Errorf("upload operation %d asks for bytes %d to %d of a %d-byte file", i+1, op.Offset, op.Offset+op.Length, len(data))
-		}
-		target, err := url.Parse(op.URL)
-		if err != nil || (target.Scheme != "https" && target.Scheme != "http") || target.Host == "" {
-			return fmt.Errorf("upload operation %d has an invalid URL", i+1)
-		}
-		method := op.Method
-		if method == "" {
-			method = http.MethodPut
-		}
 		part := data[op.Offset : op.Offset+op.Length]
-		req, err := http.NewRequestWithContext(ctx, method, op.URL, bytes.NewReader(part))
+		req, err := http.NewRequestWithContext(ctx, http.MethodPut, op.URL, bytes.NewReader(part))
 		if err != nil {
-			return fmt.Errorf("upload operation %d: %w", i+1, err)
+			return fmt.Errorf("invalid upload request for operation %d", i+1)
 		}
-		req.ContentLength = int64(len(part))
 		for _, header := range op.RequestHeaders {
 			req.Header.Set(header.Name, header.Value)
 		}
 		resp, err := client.Do(req)
 		if err != nil {
-			return fmt.Errorf("upload operation %d of %d failed: %w", i+1, len(operations), err)
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			// Network errors and storage responses can include the signed URL.
+			return fmt.Errorf("upload operation %d of %d failed during transfer", i+1, len(operations))
 		}
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, maxAssetErrorBytes))
 		_ = resp.Body.Close()
 		if resp.StatusCode < 200 || resp.StatusCode > 299 {
-			return fmt.Errorf("upload operation %d of %d failed with HTTP %d: %s", i+1, len(operations), resp.StatusCode, strings.TrimSpace(string(body)))
+			return fmt.Errorf("upload operation %d of %d failed with HTTP %d", i+1, len(operations), resp.StatusCode)
 		}
 	}
 	return nil
