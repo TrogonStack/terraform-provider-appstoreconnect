@@ -128,7 +128,7 @@ func (r *inAppPurchaseResourceImpl) Create(ctx context.Context, req resource.Cre
 		FamilySharable:    optionalBool(plan.FamilySharable),
 	})
 	if err != nil && createOutcomeUnknown(err) {
-		if adopted, lookupErr := r.client.findInAppPurchase(ctx, appID, plan.ProductId.ValueString()); lookupErr == nil && adopted != nil {
+		if adopted, lookupErr := r.client.findInAppPurchase(ctx, appID, plan.ProductId.ValueString(), false); lookupErr == nil && adopted != nil {
 			if !inAppPurchaseMatches(adopted, plan) {
 				resp.Diagnostics.AddError("Conflicting In-App Purchase", fmt.Sprintf("Creating the in-app purchase failed with %q, and an in-app purchase with the product ID %s (ID %s) exists with different values, so it was not adopted. Import it with `terraform import <address> %s/%s`, review the differences and apply again.", err, plan.ProductId.ValueString(), adopted.ID, appID, adopted.ID))
 				return
@@ -228,7 +228,7 @@ func (r *inAppPurchaseResourceImpl) ImportState(ctx context.Context, req resourc
 		resp.Diagnostics.AddError("Invalid Import ID", fmt.Sprintf("expected <app_id>/<in_app_purchase_id> or <app_id>/<product_id>, got %q", req.ID))
 		return
 	}
-	purchase, err := r.client.findInAppPurchase(ctx, appID, key)
+	purchase, err := r.client.findInAppPurchase(ctx, appID, key, true)
 	if err != nil {
 		resp.Diagnostics.AddError("API Error", fmt.Sprintf("Unable to list the in-app purchases of app %s: %s", appID, err))
 		return

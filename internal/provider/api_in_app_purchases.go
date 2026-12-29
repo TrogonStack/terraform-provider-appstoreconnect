@@ -106,18 +106,25 @@ func (c *apiClient) deleteInAppPurchase(ctx context.Context, id string) error {
 // findInAppPurchase lists every in-app purchase of the app and returns the one
 // whose ID or product ID is exactly key, or nil when there is none. Matching
 // on the client keeps it independent of how the server applies filters.
-func (c *apiClient) findInAppPurchase(ctx context.Context, appID, key string) (*inAppPurchaseResource, error) {
+func (c *apiClient) findInAppPurchase(ctx context.Context, appID, key string, allowAppleID bool) (*inAppPurchaseResource, error) {
 	items, err := listAll[inAppPurchaseResource](ctx, c, "/v1/apps/"+url.PathEscape(appID)+"/inAppPurchasesV2", url.Values{"limit": {"200"}})
 	if err != nil {
 		return nil, err
 	}
+	return matchInAppPurchase(items, key, allowAppleID)
+}
+
+func matchInAppPurchase(items []inAppPurchaseResource, key string, allowAppleID bool) (*inAppPurchaseResource, error) {
+	var match *inAppPurchaseResource
 	for i := range items {
-		if items[i].ID == key || items[i].Attributes.ProductID == key {
-			item := items[i]
-			return &item, nil
+		if items[i].Attributes.ProductID == key || (allowAppleID && items[i].ID == key) {
+			if match != nil {
+				return nil, fmt.Errorf("ambiguous purchase identifier %q: import by an unambiguous ID", key)
+			}
+			match = &items[i]
 		}
 	}
-	return nil, nil
+	return match, nil
 }
 
 // ---- inAppPurchaseLocalizations ----
