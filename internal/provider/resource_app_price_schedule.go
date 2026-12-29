@@ -46,7 +46,7 @@ func (r *appPriceScheduleResourceImpl) Schema(_ context.Context, _ resource.Sche
 
 The provider finds the app's price point in the base territory whose customer price equals ` + "`customer_price`" + ` and sends a price schedule with that one manual price, starting at once. App Store Connect sets the prices of the other territories from it by its own equalization. A price that is not one of the price points of the territory fails the apply.
 
-App Store Connect replaces the entire schedule on update. The provider reads the current base price and refuses to replace a schedule with other active manual prices or scheduled changes. Review those prices in App Store Connect before updating.
+App Store Connect replaces the entire schedule on update. The provider reads the current base price and refuses to replace a schedule with other active manual prices or scheduled changes. Review those prices in App Store Connect before updating. Avoid concurrent edits during apply. The final check and the replacement are separate API requests.
 
 If the app already has a price schedule, creating the resource fails with a message that points to ` + "`terraform import`" + `, rather than silently replacing a price Terraform did not set.
 
@@ -97,9 +97,33 @@ func (r *appPriceScheduleResourceImpl) Configure(_ context.Context, req resource
 	r.client = client
 }
 
+func (r *appPriceScheduleResourceImpl) checkSchedule(ctx context.Context, appID string, state *appPriceScheduleResourceModel) error {
+	existing, err := r.client.getAppPriceScheduleFor(ctx, appID)
+	if err != nil {
+		return fmt.Errorf("reading the price schedule of app %s: %w", appID, err)
+	}
+	if state == nil {
+		if existing != nil {
+			return fmt.Errorf("app %s already has a price schedule (%s). To manage it with Terraform, import it instead: terraform import <address> %s", appID, existing.ID, appID)
+		}
+		return nil
+	}
+	if existing == nil || existing.ID != state.Id.ValueString() || existing.Relationships.BaseTerritory.Data == nil || existing.Relationships.BaseTerritory.Data.ID != state.BaseTerritory.ValueString() {
+		return fmt.Errorf("the price schedule or base territory changed. Review the app in App Store Connect and run a fresh plan")
+	}
+	prices, err := r.client.listAppManualPrices(ctx, existing.ID)
+	if err != nil {
+		return fmt.Errorf("checking manual prices: %w", err)
+	}
+	if !canReplaceManualPrice(prices, state.BaseTerritory.ValueString(), state.PricePointId.ValueString(), today()) {
+		return fmt.Errorf("unsafe price schedule update: the schedule contains other manual prices, scheduled changes, or a different base price. Review it in App Store Connect and run a fresh plan before replacing it")
+	}
+	return nil
+}
+
 // apply sends the planned price schedule and reads back what App Store
 // Connect stored.
-func (r *appPriceScheduleResourceImpl) apply(ctx context.Context, plan *appPriceScheduleResourceModel) (string, error) {
+func (r *appPriceScheduleResourceImpl) apply(ctx context.Context, plan, state *appPriceScheduleResourceModel) (string, error) {
 	appID := plan.AppId.ValueString()
 	territory := plan.BaseTerritory.ValueString()
 	point, err := r.client.findAppPricePoint(ctx, appID, territory, plan.CustomerPrice.ValueString())
@@ -109,25 +133,32 @@ func (r *appPriceScheduleResourceImpl) apply(ctx context.Context, plan *appPrice
 	if point == nil {
 		return "", fmt.Errorf("app %s has no price point in %s with the customer price %s", appID, territory, plan.CustomerPrice.ValueString())
 	}
+	if err := r.checkSchedule(ctx, appID, state); err != nil {
+		return "", err
+	}
 	schedule, err := r.client.createAppPriceSchedule(ctx, appID, territory, point.ID)
-	if err != nil {
+	confirmedID := ""
+	if err == nil {
+		confirmedID = schedule.ID
+	} else {
 		if !createOutcomeUnknown(err) {
 			return "", err
 		}
-		// Sending the same schedule again would be harmless, but the
-		// client never retries a POST: look at what was stored instead.
+		// A concurrent writer may own the schedule returned after a failed POST.
 		existing, lookupErr := r.client.getAppPriceScheduleFor(ctx, appID)
 		if lookupErr != nil || existing == nil {
 			return "", err
 		}
 		schedule = existing
 	}
-	if err := r.refresh(ctx, schedule.ID, plan); err != nil {
-		return schedule.ID, err
+	verified := *plan
+	if err := r.refresh(ctx, schedule.ID, &verified); err != nil {
+		return confirmedID, err
 	}
-	if plan.PricePointId.ValueString() != point.ID || plan.BaseTerritory.ValueString() != territory {
-		return schedule.ID, fmt.Errorf("the price was not stored as sent: the price schedule has %s at price point %s instead of %s in %s", plan.BaseTerritory.ValueString(), plan.PricePointId.ValueString(), point.ID, territory)
+	if verified.Id.ValueString() != schedule.ID || verified.PricePointId.ValueString() != point.ID || verified.BaseTerritory.ValueString() != territory {
+		return confirmedID, fmt.Errorf("the price was not stored as sent: the price schedule has %s at price point %s instead of %s in %s", verified.BaseTerritory.ValueString(), verified.PricePointId.ValueString(), point.ID, territory)
 	}
+	*plan = verified
 	return schedule.ID, nil
 }
 
@@ -172,18 +203,7 @@ func (r *appPriceScheduleResourceImpl) Create(ctx context.Context, req resource.
 	}
 
 	appID := plan.AppId.ValueString()
-	existing, err := r.client.getAppPriceScheduleFor(ctx, appID)
-	if err != nil {
-		resp.Diagnostics.AddError("API Error", fmt.Sprintf("Unable to read the price schedule of app %s: %s", appID, err))
-		return
-	}
-	if existing != nil {
-		resp.Diagnostics.AddAttributeError(path.Root("app_id"), "App Price Schedule Already Exists",
-			fmt.Sprintf("App %s already has a price schedule (%s). To manage it with Terraform, import it instead: terraform import <address> %s", appID, existing.ID, appID))
-		return
-	}
-
-	id, err := r.apply(ctx, &plan)
+	id, err := r.apply(ctx, &plan, nil)
 	if id != "" {
 		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), id)...)
 		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("app_id"), appID)...)
@@ -221,16 +241,7 @@ func (r *appPriceScheduleResourceImpl) Update(ctx context.Context, req resource.
 		return
 	}
 
-	prices, err := r.client.listAppManualPrices(ctx, state.Id.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddError("Unable to check manual prices", err.Error())
-		return
-	}
-	if !canReplaceManualPrice(prices, state.BaseTerritory.ValueString(), state.PricePointId.ValueString(), today()) {
-		resp.Diagnostics.AddError("Unsafe price schedule update", "The schedule contains other manual prices, scheduled changes, or a different base price. Review it in App Store Connect and run a fresh plan before replacing it.")
-		return
-	}
-	if _, err := r.apply(ctx, &plan); err != nil {
+	if _, err := r.apply(ctx, &plan, &state); err != nil {
 		resp.Diagnostics.AddError("API Error", fmt.Sprintf("Unable to set the price of app %s: %s", plan.AppId.ValueString(), err))
 		return
 	}

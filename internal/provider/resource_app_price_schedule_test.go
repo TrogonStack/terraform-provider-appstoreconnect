@@ -2,9 +2,12 @@ package provider
 
 import (
 	"fmt"
+	"net/http"
 	"regexp"
+	"sync/atomic"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -188,7 +191,7 @@ func TestAccAppPriceSchedule_ScheduledPricesReadTheOneInEffect(t *testing.T) {
 			},
 			{
 				Config:      appPriceScheduleConfig(appID, "USA", "7.99"),
-				ExpectError: regexp.MustCompile("Unsafe price schedule update"),
+				ExpectError: regexp.MustCompile("[Uu]nsafe price schedule update"),
 			},
 		},
 	})
@@ -255,5 +258,99 @@ func TestShortestPrice(t *testing.T) {
 		if got := shortestPrice(in); got != want {
 			t.Errorf("shortestPrice(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestAppPriceSchedule_ConcurrentChangeDuringLookup(t *testing.T) {
+	for _, scenario := range []string{"create", "update"} {
+		t.Run(scenario, func(t *testing.T) {
+			fake, appID := setupAppForPrices(t)
+			var state *appPriceScheduleResourceModel
+			if scenario == "update" {
+				fake.setAppPrice(appID, "USA", 0)
+				state = &appPriceScheduleResourceModel{
+					Id: types.StringValue(appID), AppId: types.StringValue(appID),
+					BaseTerritory: types.StringValue("USA"), CustomerPrice: types.StringValue("0"),
+					PricePointId: types.StringValue(fakeAppPricePointID(appID, "USA", 0)),
+				}
+			}
+			var changed atomic.Bool
+			mux := http.NewServeMux()
+			fake.registerAppPriceRoutes(mux)
+			client, _ := newTestServer(t, func(w http.ResponseWriter, req *http.Request) {
+				if req.Method == http.MethodPost {
+					t.Error("unexpected POST after concurrent change")
+				}
+				if req.URL.Path == "/v1/apps/"+appID+"/appPricePoints" && changed.CompareAndSwap(false, true) {
+					if state == nil {
+						fake.setAppPrice(appID, "USA", 0)
+					} else {
+						fake.mu.Lock()
+						schedule := fake.appPrices.schedules[appID]
+						schedule.manualPrices = append(schedule.manualPrices, fakeManualPrice{
+							territory: "CAN", pricePointID: fakeAppPricePointID(appID, "CAN", 2),
+						})
+						fake.mu.Unlock()
+					}
+				}
+				mux.ServeHTTP(w, req)
+			})
+			resource := appPriceScheduleResourceImpl{client: client}
+			plan := appPriceScheduleResourceModel{AppId: types.StringValue(appID), BaseTerritory: types.StringValue("USA"), CustomerPrice: types.StringValue("0.99")}
+			id, err := resource.apply(t.Context(), &plan, state)
+			if !changed.Load() || err == nil || id != "" {
+				t.Fatalf("expected refusal after concurrent change, got id %q, err %v", id, err)
+			}
+		})
+	}
+}
+
+func TestAppPriceSchedule_RecoverFailedPost(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		tier         int
+		failRefresh  bool
+		wantRecovery bool
+	}{
+		{name: "different price", tier: 2},
+		{name: "unreadable manual prices", tier: 1, failRefresh: true},
+		{name: "matching schedule", tier: 1, wantRecovery: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake, appID := setupAppForPrices(t)
+			mux := http.NewServeMux()
+			fake.registerAppPriceRoutes(mux)
+			var posts atomic.Int32
+			var refreshed atomic.Bool
+			client, _ := newTestServer(t, func(w http.ResponseWriter, req *http.Request) {
+				if req.Method == http.MethodPost {
+					posts.Add(1)
+					fake.setAppPrice(appID, "USA", tc.tier)
+					writeError(w, http.StatusInternalServerError, "UNEXPECTED_ERROR", "ambiguous create")
+					return
+				}
+				if req.URL.Path == "/v1/appPriceSchedules/"+appID+"/manualPrices" {
+					refreshed.Store(true)
+					if tc.failRefresh {
+						writeError(w, http.StatusForbidden, "FORBIDDEN", "cannot read prices")
+						return
+					}
+				}
+				mux.ServeHTTP(w, req)
+			})
+			resource := appPriceScheduleResourceImpl{client: client}
+			plan := appPriceScheduleResourceModel{AppId: types.StringValue(appID), BaseTerritory: types.StringValue("USA"), CustomerPrice: types.StringValue("0.99")}
+			id, err := resource.apply(t.Context(), &plan, nil)
+			if posts.Load() != 1 || !refreshed.Load() {
+				t.Fatalf("expected one POST followed by verification, got %d POSTs, refreshed %t", posts.Load(), refreshed.Load())
+			}
+			if tc.wantRecovery {
+				if err != nil || id != appID || plan.Id.ValueString() != appID {
+					t.Fatalf("expected matching schedule, got id %q, err %v", id, err)
+				}
+			} else if err == nil || id != "" || !plan.Id.IsNull() {
+				t.Fatalf("unverified schedule returned id %q, plan id %s, err %v", id, plan.Id, err)
+			}
+		})
 	}
 }

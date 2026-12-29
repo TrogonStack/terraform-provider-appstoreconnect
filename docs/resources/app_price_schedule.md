@@ -5,7 +5,7 @@ subcategory: ""
 description: |-
   Manages the price of an app: its base territory and the price customers pay there, using the App Store Connect app price schedules API. A free app has the customer price 0.
   The provider finds the app's price point in the base territory whose customer price equals customer_price and sends a price schedule with that one manual price, starting at once. App Store Connect sets the prices of the other territories from it by its own equalization. A price that is not one of the price points of the territory fails the apply.
-  App Store Connect replaces the entire schedule on update. The provider reads the current base price and refuses to replace a schedule with other active manual prices or scheduled changes. Review those prices in App Store Connect before updating.
+  App Store Connect replaces the entire schedule on update. The provider reads the current base price and refuses to replace a schedule with other active manual prices or scheduled changes. Review those prices in App Store Connect before updating. Avoid concurrent edits during apply. The final check and the replacement are separate API requests.
   If the app already has a price schedule, creating the resource fails with a message that points to terraform import, rather than silently replacing a price Terraform did not set.
   App Store Connect has no operation to delete a price schedule. Destroying the resource only removes it from Terraform state: the app keeps its price.
 ---
@@ -16,7 +16,7 @@ Manages the price of an app: its base territory and the price customers pay ther
 
 The provider finds the app's price point in the base territory whose customer price equals `customer_price` and sends a price schedule with that one manual price, starting at once. App Store Connect sets the prices of the other territories from it by its own equalization. A price that is not one of the price points of the territory fails the apply.
 
-App Store Connect replaces the entire schedule on update. The provider reads the current base price and refuses to replace a schedule with other active manual prices or scheduled changes. Review those prices in App Store Connect before updating.
+App Store Connect replaces the entire schedule on update. The provider reads the current base price and refuses to replace a schedule with other active manual prices or scheduled changes. Review those prices in App Store Connect before updating. Avoid concurrent edits during apply. The final check and the replacement are separate API requests.
 
 If the app already has a price schedule, creating the resource fails with a message that points to `terraform import`, rather than silently replacing a price Terraform did not set.
 
