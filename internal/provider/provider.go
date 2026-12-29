@@ -157,6 +157,7 @@ func (p *appStoreConnectProvider) Resources(ctx context.Context) []func() resour
 		newUserInvitation,
 		newUser,
 		newBetaRecruitmentCriteria,
+		newAppPriceSchedule,
 		newInAppPurchase,
 		newInAppPurchaseLocalization,
 		newInAppPurchasePriceSchedule,
