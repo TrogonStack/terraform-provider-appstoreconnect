@@ -186,8 +186,17 @@ func TestAccAppPriceSchedule_ScheduledPricesReadTheOneInEffect(t *testing.T) {
 				Config:   appPriceScheduleConfig(appID, "USA", "1.99"),
 				PlanOnly: true,
 			},
+			{
+				Config:      appPriceScheduleConfig(appID, "USA", "7.99"),
+				ExpectError: regexp.MustCompile("Unsafe price schedule update"),
+			},
 		},
 	})
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if fake.appPrices.scheduleCreates != 0 {
+		t.Fatal("unexpected write to an existing multi-price schedule")
+	}
 }
 
 func TestAccAppPriceSchedule_UnknownPriceFails(t *testing.T) {

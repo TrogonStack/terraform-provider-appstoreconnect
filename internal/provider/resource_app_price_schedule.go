@@ -46,7 +46,7 @@ func (r *appPriceScheduleResourceImpl) Schema(_ context.Context, _ resource.Sche
 
 The provider finds the app's price point in the base territory whose customer price equals ` + "`customer_price`" + ` and sends a price schedule with that one manual price, starting at once. App Store Connect sets the prices of the other territories from it by its own equalization. A price that is not one of the price points of the territory fails the apply.
 
-App Store Connect replaces the whole price schedule with every one sent, so the schedule is authoritative: applying it removes manual prices of other territories and scheduled price changes that were set outside Terraform. Only the price in effect today in the base territory is read back, so such prices do not show up as a diff.
+App Store Connect replaces the entire schedule on update. The provider reads the current base price and refuses to replace a schedule with other active manual prices or scheduled changes. Review those prices in App Store Connect before updating.
 
 If the app already has a price schedule, creating the resource fails with a message that points to ` + "`terraform import`" + `, rather than silently replacing a price Terraform did not set.
 
@@ -214,12 +214,22 @@ func (r *appPriceScheduleResourceImpl) Read(ctx context.Context, req resource.Re
 }
 
 func (r *appPriceScheduleResourceImpl) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan appPriceScheduleResourceModel
+	var plan, state appPriceScheduleResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
+	prices, err := r.client.listAppManualPrices(ctx, state.Id.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Unable to check manual prices", err.Error())
+		return
+	}
+	if !canReplaceManualPrice(prices, state.BaseTerritory.ValueString(), state.PricePointId.ValueString(), today()) {
+		resp.Diagnostics.AddError("Unsafe price schedule update", "The schedule contains other manual prices, scheduled changes, or a different base price. Review it in App Store Connect and run a fresh plan before replacing it.")
+		return
+	}
 	if _, err := r.apply(ctx, &plan); err != nil {
 		resp.Diagnostics.AddError("API Error", fmt.Sprintf("Unable to set the price of app %s: %s", plan.AppId.ValueString(), err))
 		return
