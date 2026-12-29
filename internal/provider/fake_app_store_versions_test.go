@@ -121,9 +121,9 @@ func (f *fakeAppStoreConnect) getAppStoreVersion(w http.ResponseWriter, r *http.
 
 // ---- appStoreVersionLocalizations ----
 
-func (f *fakeAppStoreConnect) appStoreVersionLocalizationResource(id string, includeVersion bool) appStoreVersionLocalizationResource {
+func (f *fakeAppStoreConnect) fakeVersionLocaleResponse(id string, includeVersion bool) fakeVersionLocaleResponse {
 	localization := f.appStoreVersions.localizations[id]
-	out := appStoreVersionLocalizationResource{Type: resourceTypeAppStoreVersionLocalizations, ID: id, Attributes: localization.attributes}
+	out := fakeVersionLocaleResponse{Type: resourceTypeAppStoreVersionLocalizations, ID: id, Attributes: localization.attributes}
 	if includeVersion {
 		out.Relationships.AppStoreVersion = appStoreVersionLink(localization.versionID)
 	}
@@ -139,10 +139,10 @@ func (f *fakeAppStoreConnect) listAppStoreVersionLocalizations(w http.ResponseWr
 		writeNotFound(w, "appStoreVersions", versionID)
 		return
 	}
-	out := []appStoreVersionLocalizationResource{}
+	out := []fakeVersionLocaleResponse{}
 	for _, id := range slices.Sorted(maps.Keys(f.appStoreVersions.localizations)) {
 		if f.appStoreVersions.localizations[id].versionID == versionID {
-			out = append(out, f.appStoreVersionLocalizationResource(id, false))
+			out = append(out, f.fakeVersionLocaleResponse(id, false))
 		}
 	}
 	writePage(w, r, out)
@@ -209,7 +209,7 @@ func (f *fakeAppStoreConnect) createAppStoreVersionLocalization(w http.ResponseW
 		unexpected()
 		return
 	}
-	writeJSON(w, http.StatusCreated, document[appStoreVersionLocalizationResource]{Data: f.appStoreVersionLocalizationResource(id, false)})
+	writeJSON(w, http.StatusCreated, document[fakeVersionLocaleResponse]{Data: f.fakeVersionLocaleResponse(id, false)})
 }
 
 func (f *fakeAppStoreConnect) getAppStoreVersionLocalization(w http.ResponseWriter, r *http.Request) {
@@ -221,7 +221,7 @@ func (f *fakeAppStoreConnect) getAppStoreVersionLocalization(w http.ResponseWrit
 		writeNotFound(w, "appStoreVersionLocalizations", id)
 		return
 	}
-	writeJSON(w, http.StatusOK, document[appStoreVersionLocalizationResource]{Data: f.appStoreVersionLocalizationResource(id, includesRelationship(r, "appStoreVersion"))})
+	writeJSON(w, http.StatusOK, document[fakeVersionLocaleResponse]{Data: f.fakeVersionLocaleResponse(id, includesRelationship(r, "appStoreVersion"))})
 }
 
 func (f *fakeAppStoreConnect) updateAppStoreVersionLocalization(w http.ResponseWriter, r *http.Request) {
@@ -270,7 +270,7 @@ func (f *fakeAppStoreConnect) updateAppStoreVersionLocalization(w http.ResponseW
 			*targets[name] = *value
 		}
 	}
-	writeJSON(w, http.StatusOK, document[appStoreVersionLocalizationResource]{Data: f.appStoreVersionLocalizationResource(id, false)})
+	writeJSON(w, http.StatusOK, document[fakeVersionLocaleResponse]{Data: f.fakeVersionLocaleResponse(id, false)})
 }
 
 func (f *fakeAppStoreConnect) deleteAppStoreVersionLocalization(w http.ResponseWriter, r *http.Request) {
@@ -299,4 +299,63 @@ func (f *fakeAppStoreConnect) deleteAppStoreVersionLocalization(w http.ResponseW
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// ---- appStoreVersionLocalizations ----
+
+type appStoreVersionLocalizationAttributes struct {
+	Locale          string `json:"locale"`
+	Description     string `json:"description"`
+	Keywords        string `json:"keywords"`
+	MarketingURL    string `json:"marketingUrl"`
+	PromotionalText string `json:"promotionalText"`
+	SupportURL      string `json:"supportUrl"`
+	WhatsNew        string `json:"whatsNew"`
+}
+
+type appStoreVersionLocalizationRelationships struct {
+	AppStoreVersion toOneRelationship `json:"appStoreVersion"`
+}
+
+type fakeVersionLocaleResponse struct {
+	Type          resourceType                             `json:"type"`
+	ID            string                                   `json:"id"`
+	Attributes    appStoreVersionLocalizationAttributes    `json:"attributes"`
+	Relationships appStoreVersionLocalizationRelationships `json:"relationships"`
+}
+
+type appStoreVersionLocalizationCreateAttributes struct {
+	Locale          string  `json:"locale"`
+	Description     *string `json:"description,omitempty"`
+	Keywords        *string `json:"keywords,omitempty"`
+	MarketingURL    *string `json:"marketingUrl,omitempty"`
+	PromotionalText *string `json:"promotionalText,omitempty"`
+	SupportURL      *string `json:"supportUrl,omitempty"`
+	WhatsNew        *string `json:"whatsNew,omitempty"`
+}
+
+type appStoreVersionLocalizationCreate struct {
+	Type          resourceType                                `json:"type"`
+	Attributes    appStoreVersionLocalizationCreateAttributes `json:"attributes"`
+	Relationships appStoreVersionLocalizationRelationships    `json:"relationships"`
+}
+
+// appStoreVersionLocalizationUpdateAttributes maps an API attribute name to its
+// new value. A nil value is sent as JSON null, which clears the attribute.
+type appStoreVersionLocalizationUpdateAttributes map[string]*string
+
+type appStoreVersionLocalizationUpdate struct {
+	Type       resourceType                                `json:"type"`
+	ID         string                                      `json:"id"`
+	Attributes appStoreVersionLocalizationUpdateAttributes `json:"attributes"`
+}
+
+func appStoreVersionLink(versionID string) toOneRelationship {
+	return toOneRelationship{Data: &resourceIdentifier{Type: resourceTypeAppStoreVersions, ID: versionID}}
+}
+
+func seedEditableVersion(fake *fakeAppStoreConnect) (appID, versionID string) {
+	appID = fake.addApp(appAttributes{Name: "Example App", BundleID: "com.example.app", PrimaryLocale: "en-US"})
+	versionID = fake.addAppStoreVersion(appID, appStoreVersionAttributes{Platform: "IOS", VersionString: "1.1", AppVersionState: "PREPARE_FOR_SUBMISSION", CreatedDate: "2026-02-01T00:00:00Z"})
+	return appID, versionID
 }

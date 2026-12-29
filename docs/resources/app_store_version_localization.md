@@ -3,48 +3,31 @@
 page_title: "appstoreconnect_app_store_version_localization Resource - appstoreconnect"
 subcategory: ""
 description: |-
-  Manages the texts of an App Store version in one locale: the description, keywords, promotional text, marketing and support URLs, and what's new in the version, as App Store Connect shows them on the version's page.
-  Use appstoreconnect_app_store_version to find the version that can be edited. App Store Connect has no field that marks a version as editable; the provider judges by its state and treats a version whose state is PREPARE_FOR_SUBMISSION, READY_FOR_REVIEW, DEVELOPER_REJECTED, REJECTED, METADATA_REJECTED, INVALID_BINARY as editable: in these states App Store Connect accepts changes to every text of the version, description and keywords included. App Store Connect accepts a new promotional text on any version, the live one included, while the description, keywords and the other texts can only be changed on an editable version; App Store Connect rejects the change otherwise.
-  Changing app_store_version_id or locale replaces the localization, because App Store Connect only accepts them when the localization is created. The texts are updated in place.
-  Each text is managed only when it is set in the configuration. A text left out keeps whatever App Store Connect has and is never sent, and its value in the state is the one App Store Connect reports. Removing a text from the configuration stops managing it and leaves its value in place. An empty string clears the text.
-  App Store Connect copies every localization of the previous version into a new version, so a localization usually exists before Terraform creates it. Creating the resource adopts the version's localization for the locale when there is one and updates the configured texts on it; otherwise it creates the localization. App Store Connect can fail a create after it has already stored the localization, so when a create fails with a server or network error, a rate limit or a passing 401 (App Store Connect sends a few of those under parallel requests), the provider looks the localization up and adopts it when it is there, and otherwise tries the create again, up to four attempts in all, waiting about 1, 2 and 4 seconds (or as long as App Store Connect asks) in between. A create is never repeated while the localization may exist. Reads, updates and deletes are retried by the provider's client on server errors and rate limits.
-  Destroying the resource deletes the localization from App Store Connect. When App Store Connect refuses, because the version is no longer editable (for example it was released) or the locale is the app's primary locale, the localization stays in App Store Connect, the resource is only removed from the state and a warning is shown. This is what happens when a new version replaces the version ID and with it every localization resource of the old version.
+  Manages one locale of an App Store version. Supply the version ID from App Store Connect. App Store Connect decides which fields the version's current state permits you to edit.
+  Import existing localizations before you apply. Only configured fields are managed. Omit a field to retain its current value, including after import. Removing a field from configuration stops managing it and does not clear it. Use appstoreconnect_app_info_localization for privacy policy URLs.
+  Destroy deletes the entire localization, including text outside Terraform. Changing the version ID or locale replaces the localization. Use a separate resource for a new version and consider prevent_destroy for existing listings.
 ---
 
 # appstoreconnect_app_store_version_localization (Resource)
 
-Manages the texts of an App Store version in one locale: the description, keywords, promotional text, marketing and support URLs, and what's new in the version, as App Store Connect shows them on the version's page.
+Manages one locale of an App Store version. Supply the version ID from App Store Connect. App Store Connect decides which fields the version's current state permits you to edit.
 
-Use `appstoreconnect_app_store_version` to find the version that can be edited. App Store Connect has no field that marks a version as editable; the provider judges by its state and treats a version whose state is `PREPARE_FOR_SUBMISSION`, `READY_FOR_REVIEW`, `DEVELOPER_REJECTED`, `REJECTED`, `METADATA_REJECTED`, `INVALID_BINARY` as editable: in these states App Store Connect accepts changes to every text of the version, description and keywords included. App Store Connect accepts a new promotional text on any version, the live one included, while the description, keywords and the other texts can only be changed on an editable version; App Store Connect rejects the change otherwise.
+Import existing localizations before you apply. Only configured fields are managed. Omit a field to retain its current value, including after import. Removing a field from configuration stops managing it and does not clear it. Use appstoreconnect_app_info_localization for privacy policy URLs.
 
-Changing `app_store_version_id` or `locale` replaces the localization, because App Store Connect only accepts them when the localization is created. The texts are updated in place.
-
-Each text is managed only when it is set in the configuration. A text left out keeps whatever App Store Connect has and is never sent, and its value in the state is the one App Store Connect reports. Removing a text from the configuration stops managing it and leaves its value in place. An empty string clears the text.
-
-App Store Connect copies every localization of the previous version into a new version, so a localization usually exists before Terraform creates it. Creating the resource adopts the version's localization for the locale when there is one and updates the configured texts on it; otherwise it creates the localization. App Store Connect can fail a create after it has already stored the localization, so when a create fails with a server or network error, a rate limit or a passing 401 (App Store Connect sends a few of those under parallel requests), the provider looks the localization up and adopts it when it is there, and otherwise tries the create again, up to four attempts in all, waiting about 1, 2 and 4 seconds (or as long as App Store Connect asks) in between. A create is never repeated while the localization may exist. Reads, updates and deletes are retried by the provider's client on server errors and rate limits.
-
-Destroying the resource deletes the localization from App Store Connect. When App Store Connect refuses, because the version is no longer editable (for example it was released) or the locale is the app's primary locale, the localization stays in App Store Connect, the resource is only removed from the state and a warning is shown. This is what happens when a new version replaces the version ID and with it every localization resource of the old version.
+Destroy deletes the entire localization, including text outside Terraform. Changing the version ID or locale replaces the localization. Use a separate resource for a new version and consider prevent_destroy for existing listings.
 
 ## Example Usage
 
 ```terraform
-data "appstoreconnect_app" "example" {
-  bundle_id = "com.example.app"
-}
+resource "appstoreconnect_app_store_version_localization" "en_us" {
+  app_store_version_id = "00000000-0000-0000-0000-000000000001"
+  locale               = "en-US"
+  marketing_url        = "https://example.com"
+  support_url          = "https://example.com/support"
 
-data "appstoreconnect_app_store_version" "ios" {
-  app_id   = data.appstoreconnect_app.example.id
-  platform = "IOS"
-}
-
-resource "appstoreconnect_app_store_version_localization" "de_de" {
-  app_store_version_id = data.appstoreconnect_app_store_version.ios.id
-  locale               = "de-DE"
-  description          = "Eine Beispiel-App, die zeigt, wie es geht."
-  keywords             = "beispiel,app,demo"
-  promotional_text     = "Jetzt mit neuen Beispielen."
-  support_url          = "https://example.com/de/support"
-  whats_new            = "Fehlerbehebungen und Verbesserungen."
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 ```
 
@@ -53,17 +36,17 @@ resource "appstoreconnect_app_store_version_localization" "de_de" {
 
 ### Required
 
-- `app_store_version_id` (String) The App Store Connect ID of the App Store version.
-- `locale` (String) The locale of the localization, such as `en-US`, matched exactly. App Store Connect rejects a locale it does not support.
+- `app_store_version_id` (String) The App Store Connect ID of the app store version.
+- `locale` (String) Exact locale of the listing, such as en-US.
 
 ### Optional
 
-- `description` (String) The description of the app in this locale, at most 4000 characters. Can only be changed on an editable version. Not managed when left out of the configuration.
-- `keywords` (String) The search keywords of the app in this locale, separated by commas, at most 100 characters (App Store Connect counts characters, not bytes). Can only be changed on an editable version. Not managed when left out of the configuration.
-- `marketing_url` (String) The URL of the app's marketing website. Not managed when left out of the configuration.
-- `promotional_text` (String) The promotional text shown above the description, at most 170 characters. Can be changed on any version, the live one included. Not managed when left out of the configuration.
-- `support_url` (String) The URL of the app's support website, which must lead to contact information. App Store Connect requires it before the version is submitted. Not managed when left out of the configuration.
-- `whats_new` (String) What's new in this version, at most 4000 characters. App Store Connect does not take it for an app's first version. Not managed when left out of the configuration.
+- `description` (String) App description for this locale.
+- `keywords` (String) Keywords for this locale.
+- `marketing_url` (String) URL of the marketing website for this locale.
+- `promotional_text` (String) Promotional text for this locale.
+- `support_url` (String) URL of the support page for this locale.
+- `whats_new` (String) Release notes for this locale.
 
 ### Read-Only
 
@@ -76,9 +59,9 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
-# By App Store version localization ID.
-terraform import appstoreconnect_app_store_version_localization.de_de 00000000-0000-0000-0000-000000000000
+# Import by localization ID.
+terraform import appstoreconnect_app_store_version_localization.en_us 00000000-0000-0000-0000-000000000002
 
-# By App Store version ID and exact locale.
-terraform import appstoreconnect_app_store_version_localization.de_de "00000000-0000-0000-0000-000000000000/de-DE"
+# Alternatively, import by version ID and exact locale.
+terraform import appstoreconnect_app_store_version_localization.en_us "00000000-0000-0000-0000-000000000001/en-US"
 ```
