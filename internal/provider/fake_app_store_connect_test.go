@@ -35,6 +35,7 @@ type fakeAppStoreConnect struct {
 	signingState          *fakeSigning
 
 	appStoreVersions fakeAppStoreVersions
+	assetLibrary     fakeAssetLibrary
 
 	betaAppInfo fakeBetaAppInfo
 	directory   fakeUserDirectory
@@ -106,6 +107,7 @@ func (f *fakeAppStoreConnect) handler() http.Handler {
 	f.registerBundleIDRoutes(mux)
 	f.registerBetaTesterRoutes(mux)
 	f.registerAppStoreVersionRoutes(mux)
+	f.registerAssetLibraryRoutes(mux)
 	f.registerBetaAppInfoRoutes(mux)
 	f.registerSigningRoutes(mux)
 	f.registerUserRoutes(mux)

@@ -86,3 +86,10 @@ func (c *apiClient) listAppStoreVersions(ctx context.Context, appID, platform st
 	})
 	return items, nil
 }
+func (c *apiClient) getAppStoreVersion(ctx context.Context, id string) (*appStoreVersionResource, error) {
+	out := &document[appStoreVersionResource]{}
+	if err := c.get(ctx, "/v1/appStoreVersions/"+url.PathEscape(id), nil, out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
