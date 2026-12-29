@@ -180,8 +180,17 @@ func TestAccInAppPurchasePriceSchedule_ScheduledPricesReadTheOneInEffect(t *test
 				Config:   inAppPurchasePriceScheduleConfig(purchaseID, "USA", "1.99"),
 				PlanOnly: true,
 			},
+			{
+				Config:      inAppPurchasePriceScheduleConfig(purchaseID, "USA", "7.99"),
+				ExpectError: regexp.MustCompile("Unsafe price schedule update"),
+			},
 		},
 	})
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if fake.inAppPurchases.scheduleCreates != 0 {
+		t.Fatal("unexpected write to an existing multi-price schedule")
+	}
 }
 
 func TestAccInAppPurchasePriceSchedule_UnknownPriceFails(t *testing.T) {
@@ -216,4 +225,28 @@ func TestAccInAppPurchasePriceSchedule_MissingScheduleAsNullData(t *testing.T) {
 			},
 		},
 	})
+}
+
+func TestCanReplaceManualPrice(t *testing.T) {
+	const day = "2026-10-01"
+	base := manualPrice{territory: "USA", pricePointID: "price"}
+	for _, tc := range []struct {
+		name   string
+		prices []manualPrice
+		want   bool
+	}{
+		{"current", []manualPrice{base}, true},
+		{"expired", []manualPrice{{endDate: day}, base}, true},
+		{"other territory", []manualPrice{base, {territory: "CAN", pricePointID: "manual"}}, false},
+		{"scheduled", []manualPrice{base, {territory: "USA", pricePointID: "other", startDate: "2027-01-01"}}, false},
+		{"ends later", []manualPrice{{territory: "USA", pricePointID: "price", endDate: "2027-01-01"}}, false},
+		{"stale", []manualPrice{{territory: "USA", pricePointID: "other"}}, false},
+		{"missing", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := canReplaceManualPrice(tc.prices, "USA", "price", day); got != tc.want {
+				t.Errorf("got %t, want %t", got, tc.want)
+			}
+		})
+	}
 }

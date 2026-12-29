@@ -126,7 +126,8 @@ func (r *inAppPurchaseAvailabilityResourceImpl) apply(ctx context.Context, plan 
 		return "", err
 	}
 	purchaseID := plan.InAppPurchaseId.ValueString()
-	availability, err := r.client.createInAppPurchaseAvailability(ctx, purchaseID, plan.AvailableInNewTerritories.ValueBool(), planned)
+	newTerritories := plan.AvailableInNewTerritories
+	availability, err := r.client.createInAppPurchaseAvailability(ctx, purchaseID, newTerritories.ValueBool(), planned)
 	if err != nil {
 		if !createOutcomeUnknown(err) {
 			return "", err
@@ -140,6 +141,9 @@ func (r *inAppPurchaseAvailabilityResourceImpl) apply(ctx context.Context, plan 
 	}
 	if err := r.refresh(ctx, availability.ID, plan); err != nil {
 		return availability.ID, err
+	}
+	if !plan.AvailableInNewTerritories.Equal(newTerritories) {
+		return availability.ID, fmt.Errorf("the requested available_in_new_territories setting was not stored")
 	}
 	stored, _ := plan.plannedTerritories()
 	if !slices.Equal(stored, planned) {

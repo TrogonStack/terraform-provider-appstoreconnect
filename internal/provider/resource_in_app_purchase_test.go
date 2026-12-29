@@ -250,3 +250,19 @@ func TestAccInAppPurchase_ImportErrors(t *testing.T) {
 		},
 	})
 }
+
+func TestPurchaseRecoveryAndImportIDCollision(t *testing.T) {
+	items := []inAppPurchaseResource{
+		{ID: "123", Attributes: inAppPurchaseAttributes{ProductID: "first"}},
+		{ID: "456", Attributes: inAppPurchaseAttributes{ProductID: "123"}},
+	}
+	if got, err := matchInAppPurchase(items[:1], "123", false); err != nil || got != nil {
+		t.Fatal("create recovery adopted an unrelated Apple ID")
+	}
+	if got, err := matchInAppPurchase(items, "123", false); err != nil || got == nil || got.ID != "456" {
+		t.Fatal("create recovery must match the product ID")
+	}
+	if _, err := matchInAppPurchase(items, "123", true); err == nil {
+		t.Fatal("import accepted an ambiguous identifier")
+	}
+}
