@@ -159,21 +159,22 @@ func (p *appStoreConnectProvider) Resources(ctx context.Context) []func() resour
 		newBetaRecruitmentCriteria,
 		newAppInfo,
 		newAppInfoLocalization,
-		newAppStoreVersionLocalization,
-		newAgeRatingDeclaration,
-		newAppAvailability,
 		newAppStoreVersion,
 		newAppStoreReviewDetail,
 		newAppScreenshotPlacements,
+		newAppStoreVersionLocalization,
+		newAgeRatingDeclaration,
+		newAppAvailability,
+		newAppContentRightsDeclaration,
 	}
 }
 
 func (p *appStoreConnectProvider) DataSources(ctx context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
 		newAppDataSource,
-		newBundleIDDataSource,
 		newAppStoreVersionDataSource,
 		newBuildDataSource,
+		newBundleIDDataSource,
 	}
 }
 
