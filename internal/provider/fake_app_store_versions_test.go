@@ -344,16 +344,6 @@ type appStoreVersionLocalizationCreate struct {
 	Relationships appStoreVersionLocalizationRelationships    `json:"relationships"`
 }
 
-// appStoreVersionLocalizationUpdateAttributes maps an API attribute name to its
-// new value. A nil value is sent as JSON null, which clears the attribute.
-type appStoreVersionLocalizationUpdateAttributes map[string]*string
-
-type appStoreVersionLocalizationUpdate struct {
-	Type       resourceType                                `json:"type"`
-	ID         string                                      `json:"id"`
-	Attributes appStoreVersionLocalizationUpdateAttributes `json:"attributes"`
-}
-
 func appStoreVersionLink(versionID string) toOneRelationship {
 	return toOneRelationship{Data: &resourceIdentifier{Type: resourceTypeAppStoreVersions, ID: versionID}}
 }
