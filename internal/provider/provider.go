@@ -175,6 +175,7 @@ func (p *appStoreConnectProvider) DataSources(ctx context.Context) []func() data
 	return []func() datasource.DataSource{
 		newTerritoriesDataSource,
 		newAppDataSource,
+		newAppStoreVersionDataSource,
 		newBundleIDDataSource,
 	}
 }

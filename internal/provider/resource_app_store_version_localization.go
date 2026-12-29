@@ -43,26 +43,26 @@ func (r *appStoreVersionLocalizationResource) Metadata(_ context.Context, req re
 
 func (r *appStoreVersionLocalizationResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	nonEmpty := []validator.String{stringvalidator.LengthAtLeast(1)}
-	field := func(description string) schema.StringAttribute {
-		return schema.StringAttribute{Optional: true, Computed: true, Validators: nonEmpty, MarkdownDescription: description}
+	field := func(description string, limits ...validator.String) schema.StringAttribute {
+		return schema.StringAttribute{Optional: true, Computed: true, Validators: limits, MarkdownDescription: description}
 	}
 	replace := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
 		MarkdownDescription: `Manages one locale of an App Store version. Supply the version ID from App Store Connect. App Store Connect decides which fields the version's current state permits you to edit.
 
-Import existing localizations before you apply. Only configured fields are managed. Omit a field to retain its current value, including after import. Removing a field from configuration stops managing it and does not clear it. Use appstoreconnect_app_info_localization for privacy policy URLs.
+Import existing localizations before you apply. Only configured fields are managed. Omit a field to retain its current value, including after import. Removing a field from configuration stops managing it and does not clear it. Set a field to an empty string to clear it. Use appstoreconnect_app_info_localization for privacy policy URLs.
 
 Destroy deletes the entire localization, including text outside Terraform. Changing the version ID or locale replaces the localization. Use a separate resource for a new version and consider prevent_destroy for existing listings.`,
 		Attributes: map[string]schema.Attribute{
 			"id":                   rsId(),
 			"app_store_version_id": schema.StringAttribute{Required: true, PlanModifiers: replace, Validators: nonEmpty, MarkdownDescription: "The App Store Connect ID of the app store version."},
 			"locale":               schema.StringAttribute{Required: true, PlanModifiers: replace, Validators: nonEmpty, MarkdownDescription: "Exact locale of the listing, such as en-US."},
-			"description":          field("App description for this locale."),
-			"keywords":             field("Keywords for this locale."),
+			"description":          field("App description for this locale, at most 4000 characters.", stringvalidator.UTF8LengthAtMost(4000)),
+			"keywords":             field("Keywords for this locale, at most 100 characters.", stringvalidator.UTF8LengthAtMost(100)),
 			"marketing_url":        field("URL of the marketing website for this locale."),
-			"promotional_text":     field("Promotional text for this locale."),
+			"promotional_text":     field("Promotional text for this locale, at most 170 characters.", stringvalidator.UTF8LengthAtMost(170)),
 			"support_url":          field("URL of the support page for this locale."),
-			"whats_new":            field("Release notes for this locale."),
+			"whats_new":            field("Release notes for this locale, at most 4000 characters.", stringvalidator.UTF8LengthAtMost(4000)),
 		},
 	}
 }
@@ -79,11 +79,15 @@ func (r *appStoreVersionLocalizationResource) Configure(_ context.Context, req r
 	r.client = client
 }
 
-func (m versionLocalizationModel) changes(previous versionLocalizationModel) map[string]string {
-	changes := make(map[string]string)
+func (m versionLocalizationModel) changes(previous versionLocalizationModel) appStoreVersionLocalizationUpdateAttributes {
+	changes := make(appStoreVersionLocalizationUpdateAttributes)
 	add := func(name string, value, old types.String) {
 		if v := optionalString(value); v != nil && !value.Equal(old) {
-			changes[name] = *v
+			if *v == "" {
+				changes[name] = nil
+			} else {
+				changes[name] = v
+			}
 		}
 	}
 	add("description", m.Description, previous.Description)
@@ -101,12 +105,19 @@ func (m *versionLocalizationModel) apply(item *versionLocalization) {
 		m.AppStoreVersionID = types.StringValue(item.Relationships.AppStoreVersion.Data.ID)
 	}
 	m.Locale = types.StringValue(item.Attributes["locale"])
-	m.Description = stringOrNull(item.Attributes["description"])
-	m.Keywords = stringOrNull(item.Attributes["keywords"])
-	m.MarketingURL = stringOrNull(item.Attributes["marketingUrl"])
-	m.PromotionalText = stringOrNull(item.Attributes["promotionalText"])
-	m.SupportURL = stringOrNull(item.Attributes["supportUrl"])
-	m.WhatsNew = stringOrNull(item.Attributes["whatsNew"])
+	text := func(name string, previous types.String) types.String {
+		value := item.Attributes[name]
+		if value == "" && previous.Equal(types.StringValue("")) {
+			return previous
+		}
+		return stringOrNull(value)
+	}
+	m.Description = text("description", m.Description)
+	m.Keywords = text("keywords", m.Keywords)
+	m.MarketingURL = text("marketingUrl", m.MarketingURL)
+	m.PromotionalText = text("promotionalText", m.PromotionalText)
+	m.SupportURL = text("supportUrl", m.SupportURL)
+	m.WhatsNew = text("whatsNew", m.WhatsNew)
 }
 
 func (r *appStoreVersionLocalizationResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -126,23 +137,36 @@ func (r *appStoreVersionLocalizationResource) Create(ctx context.Context, req re
 		return
 	}
 
-	attributes := plan.changes(versionLocalizationModel{})
-	attributes["locale"] = locale
-	created, err := r.client.createVersionLocalization(ctx, versionID, attributes)
-	if err != nil && createOutcomeUnknown(err) {
-		if found, lookupErr := r.client.findVersionLocalization(ctx, versionID, locale); lookupErr == nil && found != nil {
-			for key, expected := range attributes {
-				if found.Attributes[key] != expected {
-					resp.Diagnostics.AddError("Conflicting App Store version localization", fmt.Sprintf("After a failed create, localization %s has a different %s. Review it before importing. Original error: %s", found.ID, key, err))
-					return
-				}
-			}
-			created, err = found, nil
+	configured := plan.changes(versionLocalizationModel{})
+	attributes := map[string]string{"locale": locale}
+	for key, value := range configured {
+		if value != nil {
+			attributes[key] = *value
 		}
 	}
+	var createErr error
+	created, err := createWithRetry(ctx, func() (*versionLocalization, error) {
+		item, postErr := r.client.createVersionLocalization(ctx, versionID, attributes)
+		createErr = postErr
+		return item, postErr
+	}, func() (*versionLocalization, error) {
+		return r.client.findVersionLocalization(ctx, versionID, locale)
+	})
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to create App Store version localization", err.Error())
 		return
+	}
+	if createErr != nil {
+		if !createOutcomeUnknown(createErr) {
+			resp.Diagnostics.AddError("App Store version localization already exists", "The create request was rejected and a localization now exists. Review it before importing.")
+			return
+		}
+		for key, expected := range configured {
+			if actual := created.Attributes[key]; (expected == nil && actual != "") || (expected != nil && actual != *expected) {
+				resp.Diagnostics.AddError("Conflicting App Store version localization", fmt.Sprintf("After a failed create, localization %s has a different %s. Review it before importing.", created.ID, key))
+				return
+			}
+		}
 	}
 	plan.apply(created)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)

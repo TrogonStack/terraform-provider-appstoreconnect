@@ -4,7 +4,7 @@ page_title: "appstoreconnect_app_store_version_localization Resource - appstorec
 subcategory: ""
 description: |-
   Manages one locale of an App Store version. Supply the version ID from App Store Connect. App Store Connect decides which fields the version's current state permits you to edit.
-  Import existing localizations before you apply. Only configured fields are managed. Omit a field to retain its current value, including after import. Removing a field from configuration stops managing it and does not clear it. Use appstoreconnect_app_info_localization for privacy policy URLs.
+  Import existing localizations before you apply. Only configured fields are managed. Omit a field to retain its current value, including after import. Removing a field from configuration stops managing it and does not clear it. Set a field to an empty string to clear it. Use appstoreconnect_app_info_localization for privacy policy URLs.
   Destroy deletes the entire localization, including text outside Terraform. Changing the version ID or locale replaces the localization. Use a separate resource for a new version and consider prevent_destroy for existing listings.
 ---
 
@@ -12,7 +12,7 @@ description: |-
 
 Manages one locale of an App Store version. Supply the version ID from App Store Connect. App Store Connect decides which fields the version's current state permits you to edit.
 
-Import existing localizations before you apply. Only configured fields are managed. Omit a field to retain its current value, including after import. Removing a field from configuration stops managing it and does not clear it. Use appstoreconnect_app_info_localization for privacy policy URLs.
+Import existing localizations before you apply. Only configured fields are managed. Omit a field to retain its current value, including after import. Removing a field from configuration stops managing it and does not clear it. Set a field to an empty string to clear it. Use appstoreconnect_app_info_localization for privacy policy URLs.
 
 Destroy deletes the entire localization, including text outside Terraform. Changing the version ID or locale replaces the localization. Use a separate resource for a new version and consider prevent_destroy for existing listings.
 
@@ -41,12 +41,12 @@ resource "appstoreconnect_app_store_version_localization" "en_us" {
 
 ### Optional
 
-- `description` (String) App description for this locale.
-- `keywords` (String) Keywords for this locale.
+- `description` (String) App description for this locale, at most 4000 characters.
+- `keywords` (String) Keywords for this locale, at most 100 characters.
 - `marketing_url` (String) URL of the marketing website for this locale.
-- `promotional_text` (String) Promotional text for this locale.
+- `promotional_text` (String) Promotional text for this locale, at most 170 characters.
 - `support_url` (String) URL of the support page for this locale.
-- `whats_new` (String) Release notes for this locale.
+- `whats_new` (String) Release notes for this locale, at most 4000 characters.
 
 ### Read-Only
 
