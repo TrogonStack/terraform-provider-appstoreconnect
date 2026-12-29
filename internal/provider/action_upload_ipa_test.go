@@ -1,16 +1,18 @@
 package provider
 
 import (
+	"archive/zip"
 	"context"
 	"crypto/sha256"
 	"fmt"
-	"github.com/hashicorp/terraform-plugin-framework/types"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 func TestUploadIPAPreflight(t *testing.T) {
@@ -191,9 +193,6 @@ func TestUploadReadPKG(t *testing.T) {
 	}
 	dir := t.TempDir()
 	tool := filepath.Join(dir, "pkgutil")
-	if err := os.WriteFile(tool, []byte(fakePkgutil), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	old := pkgutilPath
 	pkgutilPath = tool
 	t.Cleanup(func() { pkgutilPath = old })
@@ -217,8 +216,10 @@ func TestUploadReadPKG(t *testing.T) {
 		{"symlinked plist", "store", "symlink", digest, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("FAKE_PKG_SIGNATURE", tt.signature)
-			t.Setenv("FAKE_PKG_LAYOUT", tt.layout)
+			script := strings.NewReplacer("$FAKE_PKG_SIGNATURE", tt.signature, "$FAKE_PKG_LAYOUT", tt.layout).Replace(fakePkgutil)
+			if err := os.WriteFile(tool, []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
 			info, err := readPKG(context.Background(), file, tt.digest)
 			if (err == nil) != tt.want {
 				t.Fatalf("got %+v %v", info, err)
@@ -227,5 +228,49 @@ func TestUploadReadPKG(t *testing.T) {
 				t.Fatalf("got %+v", info)
 			}
 		})
+	}
+}
+
+func TestUploadIPAStagedCopy(t *testing.T) {
+	dir := t.TempDir()
+	original := filepath.Join(dir, "app.ipa")
+	var data strings.Builder
+	archive := zip.NewWriter(&data)
+	entry, err := archive.Create("Payload/App.app/Info.plist")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := entry.Write([]byte("verified plist")); err != nil {
+		t.Fatal(err)
+	}
+	if err := archive.Close(); err != nil {
+		t.Fatal(err)
+	}
+	contents := []byte(data.String())
+	if err := os.WriteFile(original, contents, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	staged := filepath.Join(dir, "staged.ipa")
+	if err := stagePackage(original, staged); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(original, []byte("new build"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := plutilPath
+	plutilPath = filepath.Join(dir, "plutil")
+	t.Cleanup(func() { plutilPath = old })
+	if err := os.WriteFile(plutilPath, []byte(`#!/bin/sh
+grep -q 'verified plist' || exit 1
+echo '{"CFBundleIdentifier":"com.example.test"}'
+`), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	info, err := readIPA(t.Context(), staged, fmt.Sprintf("%x", sha256.Sum256(contents)))
+	if err != nil || info.Bundle != "com.example.test" {
+		t.Fatalf("unexpected staged IPA: %v, %v", info, err)
+	}
+	if _, err := readIPA(t.Context(), staged, strings.Repeat("0", 64)); err == nil {
+		t.Fatal("accepted a different digest")
 	}
 }

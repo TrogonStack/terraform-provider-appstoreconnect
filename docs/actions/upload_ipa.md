@@ -3,12 +3,12 @@
 page_title: "appstoreconnect_upload_ipa Action - appstoreconnect"
 subcategory: ""
 description: |-
-  Explicitly deliver one signed IPA, or one signed Mac App Store installer package, with Xcode altool. No release or review submission. Requires macOS and Xcode. Set APP_STORE_CONNECT_KEY_FILE to the matching AuthKey_KEYID.p8 file. Verify IPA signing before invoking. Set APP_STORE_CONNECT_EMPTY_UPLOAD_ID only to reuse a verified empty or validation-only reservation.
+  Explicitly deliver one signed IPA, or one signed Mac App Store installer package, with Xcode altool. No release or review submission. Requires macOS and Xcode. Set APP_STORE_CONNECT_KEY_FILE to the matching AuthKey_KEYID.p8 file. Verify IPA signing before invoking. Delivery needs temporary space for a private copy of the package. The action checks and uploads that copy. Set APP_STORE_CONNECT_EMPTY_UPLOAD_ID only to reuse a verified empty or validation-only reservation.
 ---
 
 # appstoreconnect_upload_ipa (Action)
 
-Explicitly deliver one signed IPA, or one signed Mac App Store installer package, with Xcode altool. No release or review submission. Requires macOS and Xcode. Set APP_STORE_CONNECT_KEY_FILE to the matching AuthKey_KEYID.p8 file. Verify IPA signing before invoking. Set APP_STORE_CONNECT_EMPTY_UPLOAD_ID only to reuse a verified empty or validation-only reservation.
+Explicitly deliver one signed IPA, or one signed Mac App Store installer package, with Xcode altool. No release or review submission. Requires macOS and Xcode. Set APP_STORE_CONNECT_KEY_FILE to the matching AuthKey_KEYID.p8 file. Verify IPA signing before invoking. Delivery needs temporary space for a private copy of the package. The action checks and uploads that copy. Set APP_STORE_CONNECT_EMPTY_UPLOAD_ID only to reuse a verified empty or validation-only reservation.
 
 ## Example Usage
 
