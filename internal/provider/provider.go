@@ -164,6 +164,7 @@ func (p *appStoreConnectProvider) Resources(ctx context.Context) []func() resour
 		newAppAvailability,
 		newAppStoreVersion,
 		newAppStoreReviewDetail,
+		newAppScreenshotPlacements,
 	}
 }
 
