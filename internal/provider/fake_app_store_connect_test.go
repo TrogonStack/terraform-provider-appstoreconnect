@@ -41,6 +41,8 @@ type fakeAppStoreConnect struct {
 	appMetadata fakeAppMetadata
 	appContent  fakeAppContentRights
 
+	inAppPurchases fakeInAppPurchases
+
 	faults []*fakeFault
 }
 
@@ -106,6 +108,7 @@ func (f *fakeAppStoreConnect) handler() http.Handler {
 	f.registerBetaAppInfoRoutes(mux)
 	f.registerSigningRoutes(mux)
 	f.registerUserRoutes(mux)
+	f.registerInAppPurchaseRoutes(mux)
 	f.registerAppMetadataRoutes(mux)
 	f.registerAppContentRightsRoutes(mux)
 
