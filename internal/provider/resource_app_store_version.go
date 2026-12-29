@@ -291,13 +291,18 @@ func (r *appStoreVersionResourceImpl) Delete(ctx context.Context, req resource.D
 
 	id := state.Id.ValueString()
 	version, err := r.client.getAppStoreVersion(ctx, id)
-	if err == nil {
-		if !version.Attributes.editable() {
-			r.warnNotDeleted(&resp.Diagnostics, state, "it is in the state "+version.Attributes.state()+", which is not editable")
-			return
-		}
-		err = r.client.deleteAppStoreVersion(ctx, id)
+	if isNotFound(err) {
+		return
 	}
+	if err != nil {
+		resp.Diagnostics.AddError("API Error", fmt.Sprintf("Unable to check the App Store version before deletion: %s", err))
+		return
+	}
+	if !version.Attributes.editable() {
+		r.warnNotDeleted(&resp.Diagnostics, state, "it is in the state "+version.Attributes.state()+", which is not editable")
+		return
+	}
+	err = r.client.deleteAppStoreVersion(ctx, id)
 	if err == nil || isNotFound(err) {
 		return
 	}

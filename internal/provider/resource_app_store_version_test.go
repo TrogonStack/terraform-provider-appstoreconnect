@@ -7,6 +7,9 @@ import (
 	"slices"
 	"testing"
 
+	fwresource "github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -288,4 +291,26 @@ data "appstoreconnect_build" "test" {
 			{Config: config("12"), ExpectError: regexp.MustCompile(`Build Not Found`)},
 		},
 	})
+}
+
+func TestAppStoreVersionDeletePreflightConflict(t *testing.T) {
+	client, _ := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			t.Error("unexpected delete after a failed read")
+		}
+		writeStateError(w, "failed read")
+	})
+	ctx := t.Context()
+	r := &appStoreVersionResourceImpl{client: client}
+	var schema fwresource.SchemaResponse
+	r.Schema(ctx, fwresource.SchemaRequest{}, &schema)
+	state := tfsdk.State{Schema: schema.Schema}
+	if diagnostics := state.Set(ctx, &appStoreVersionResourceModel{Id: types.StringValue("version")}); diagnostics.HasError() {
+		t.Fatal(diagnostics)
+	}
+	var resp fwresource.DeleteResponse
+	r.Delete(ctx, fwresource.DeleteRequest{State: state}, &resp)
+	if !resp.Diagnostics.HasError() {
+		t.Fatal("failed preflight must preserve the managed version")
+	}
 }

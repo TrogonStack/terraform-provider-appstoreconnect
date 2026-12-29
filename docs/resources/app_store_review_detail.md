@@ -5,8 +5,8 @@ subcategory: ""
 description: |-
   Manages the App Review information of an App Store version: who App Review contacts, the demo account it signs in with, and the notes for the reviewer. For TestFlight's Beta App Review, use appstoreconnect_beta_app_review_detail.
   A version has at most one such detail. Creating the resource adopts the one the version already has and updates the configured attributes on it, and creates it otherwise. App Store Connect has no operation to delete it, so destroying the resource only removes it from the Terraform state. Changing app_store_version_id leaves the detail of the old version as it is and configures the new version's.
-  Each attribute is managed only when it is set in the configuration. One left out keeps whatever App Store Connect has and is never sent; its value in the state is the one App Store Connect reports, the contact details included. An empty string clears a text.
-  demo_account_password is sensitive and is stored in the Terraform state. When App Store Connect does not return a password, the provider keeps the value already in the state and cannot detect a change made elsewhere.
+  Only configured fields are sent. An empty string clears a text. Terraform stores contact details, the demo user name and notes in state even when imported. Protect your state and keep credentials out of notes.
+  demo_account_password is write-only (Terraform 1.11 or later). Use a sensitive ephemeral variable. Set demo_account_password_version with it and change the version to rotate or clear the password. Terraform cannot detect remote password changes. Omitting both leaves the remote password alone.
 ---
 
 # appstoreconnect_app_store_review_detail (Resource)
@@ -15,9 +15,9 @@ Manages the App Review information of an App Store version: who App Review conta
 
 A version has at most one such detail. Creating the resource adopts the one the version already has and updates the configured attributes on it, and creates it otherwise. App Store Connect has no operation to delete it, so destroying the resource only removes it from the Terraform state. Changing `app_store_version_id` leaves the detail of the old version as it is and configures the new version's.
 
-Each attribute is managed only when it is set in the configuration. One left out keeps whatever App Store Connect has and is never sent; its value in the state is the one App Store Connect reports, the contact details included. An empty string clears a text.
+Only configured fields are sent. An empty string clears a text. Terraform stores contact details, the demo user name and notes in state even when imported. Protect your state and keep credentials out of notes.
 
-`demo_account_password` is sensitive and is stored in the Terraform state. When App Store Connect does not return a password, the provider keeps the value already in the state and cannot detect a change made elsewhere.
+`demo_account_password` is write-only (Terraform 1.11 or later). Use a sensitive ephemeral variable. Set demo_account_password_version with it and change the version to rotate or clear the password. Terraform cannot detect remote password changes. Omitting both leaves the remote password alone.
 
 ## Example Usage
 
@@ -41,14 +41,17 @@ resource "appstoreconnect_app_store_review_detail" "ios" {
 
 ### Optional
 
-- `contact_email` (String) The email address of the person App Review contacts. Not managed when left out of the configuration.
-- `contact_first_name` (String) The first name of the person App Review contacts. Not managed when left out of the configuration.
-- `contact_last_name` (String) The last name of the person App Review contacts. Not managed when left out of the configuration.
-- `contact_phone` (String) The phone number of the person App Review contacts. Not managed when left out of the configuration.
-- `demo_account_name` (String) The user name of the demo account App Review signs in with. Not managed when left out of the configuration.
-- `demo_account_password` (String, Sensitive) The password of the demo account App Review signs in with. Not managed when left out of the configuration.
+> **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
+
+- `contact_email` (String, Sensitive) The email address of the person App Review contacts. Not managed when left out of the configuration.
+- `contact_first_name` (String, Sensitive) The first name of the person App Review contacts. Not managed when left out of the configuration.
+- `contact_last_name` (String, Sensitive) The last name of the person App Review contacts. Not managed when left out of the configuration.
+- `contact_phone` (String, Sensitive) The phone number of the person App Review contacts. Not managed when left out of the configuration.
+- `demo_account_name` (String, Sensitive) The user name of the demo account App Review signs in with. Not managed when left out of the configuration.
+- `demo_account_password` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Demo password. Use an empty string and change demo_account_password_version to clear it.
+- `demo_account_password_version` (Number) Change this number whenever the write-only demo password changes.
 - `demo_account_required` (Boolean) Whether App Review needs the demo account to sign in. Not managed when left out of the configuration.
-- `notes` (String) Notes for App Review: what the app does, how to try it, what changed since a rejection. Not managed when left out of the configuration.
+- `notes` (String, Sensitive) Notes for App Review: what the app does, how to try it, what changed since a rejection. Not managed when left out of the configuration.
 
 ### Read-Only
 
