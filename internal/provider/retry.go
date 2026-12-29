@@ -23,6 +23,9 @@ func (t methodTaggingTransport) RoundTrip(req *http.Request) (*http.Response, er
 func newRetryableClient(tokens bearerTokenSource) *http.Client {
 	client := retryablehttp.NewClient()
 	client.HTTPClient.Timeout = requestAttemptTimeout
+	// Both layers can follow redirects. Keep signed requests and bodies on the API origin.
+	stopRedirect := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	client.HTTPClient.CheckRedirect = stopRedirect
 	client.RetryMax = 5
 	client.CheckRetry = retryPolicy
 	client.ErrorHandler = retryablehttp.PassthroughErrorHandler
@@ -35,7 +38,7 @@ func newRetryableClient(tokens bearerTokenSource) *http.Client {
 		return nil
 	}
 	client.Logger = nil
-	return &http.Client{Transport: methodTaggingTransport{next: &retryablehttp.RoundTripper{Client: client}}}
+	return &http.Client{CheckRedirect: stopRedirect, Transport: methodTaggingTransport{next: &retryablehttp.RoundTripper{Client: client}}}
 }
 
 func retryPolicy(ctx context.Context, resp *http.Response, err error) (bool, error) {

@@ -258,3 +258,20 @@ func TestRetryableClient_ExhaustedRetriesKeepAppleErrors(t *testing.T) {
 		t.Fatalf("expected the initial attempt plus 5 retries, got %d", got)
 	}
 }
+
+func TestRetryableClientRejectsRedirects(t *testing.T) {
+	for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodPatch} {
+		t.Run(method, func(t *testing.T) {
+			client, requests := newRetryingTestClient(t, func(attempt int, w http.ResponseWriter) {
+				if attempt == 1 {
+					w.Header().Set("Location", "/redirected")
+					w.WriteHeader(http.StatusTemporaryRedirect)
+				}
+			})
+			err := client.send(t.Context(), method, client.endpoint("/v1/items", nil), map[string]string{"name": "Example"}, nil)
+			if !hasStatus(err, http.StatusTemporaryRedirect) || len(requests()) != 1 {
+				t.Fatalf("expected one request and the original redirect response, got %d requests and %v", len(requests()), err)
+			}
+		})
+	}
+}
