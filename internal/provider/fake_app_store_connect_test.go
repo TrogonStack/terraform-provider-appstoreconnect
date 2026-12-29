@@ -34,9 +34,11 @@ type fakeAppStoreConnect struct {
 	testers               fakeBetaTesterState
 	signingState          *fakeSigning
 
-	betaAppInfo    fakeBetaAppInfo
-	directory      fakeUserDirectory
-	appMetadata    fakeAppMetadata
+	betaAppInfo fakeBetaAppInfo
+	directory   fakeUserDirectory
+	appMetadata fakeAppMetadata
+	appContent  fakeAppContentRights
+
 	inAppPurchases fakeInAppPurchases
 	appPrices      fakeAppPrices
 
@@ -104,9 +106,10 @@ func (f *fakeAppStoreConnect) handler() http.Handler {
 	f.registerBetaAppInfoRoutes(mux)
 	f.registerSigningRoutes(mux)
 	f.registerUserRoutes(mux)
-	f.registerAppMetadataRoutes(mux)
 	f.registerInAppPurchaseRoutes(mux)
 	f.registerAppPriceRoutes(mux)
+	f.registerAppMetadataRoutes(mux)
+	f.registerAppContentRightsRoutes(mux)
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", fmt.Sprintf("no route for %s %s", r.Method, r.URL.Path))
