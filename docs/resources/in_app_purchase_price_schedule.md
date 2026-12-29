@@ -5,7 +5,7 @@ subcategory: ""
 description: |-
   Manages the price of an in-app purchase: its base territory and the price customers pay there, using the App Store Connect in-app purchase price schedules API.
   The provider finds the in-app purchase's price point in the base territory whose customer price equals customer_price and sends a price schedule with that one manual price, starting at once. App Store Connect sets the prices of the other territories from it by its own equalization. A price that is not one of the price points of the territory fails the apply.
-  App Store Connect replaces the whole price schedule with every one sent, so the schedule is authoritative: applying it removes manual prices of other territories and scheduled price changes that were set outside Terraform. Only the price in effect today in the base territory is read back, so such prices do not show up as a diff.
+  App Store Connect replaces the entire schedule on update. The provider reads the current base price and refuses to replace a schedule with other active manual prices or scheduled changes. Review those prices in App Store Connect before updating.
   If the in-app purchase already has a price schedule, creating the resource fails with a message that points to terraform import, rather than silently replacing a price Terraform did not set.
   App Store Connect has no operation to delete a price schedule. Destroying the resource only removes it from Terraform state: the in-app purchase keeps its price.
 ---
@@ -16,7 +16,7 @@ Manages the price of an in-app purchase: its base territory and the price custom
 
 The provider finds the in-app purchase's price point in the base territory whose customer price equals `customer_price` and sends a price schedule with that one manual price, starting at once. App Store Connect sets the prices of the other territories from it by its own equalization. A price that is not one of the price points of the territory fails the apply.
 
-App Store Connect replaces the whole price schedule with every one sent, so the schedule is authoritative: applying it removes manual prices of other territories and scheduled price changes that were set outside Terraform. Only the price in effect today in the base territory is read back, so such prices do not show up as a diff.
+App Store Connect replaces the entire schedule on update. The provider reads the current base price and refuses to replace a schedule with other active manual prices or scheduled changes. Review those prices in App Store Connect before updating.
 
 If the in-app purchase already has a price schedule, creating the resource fails with a message that points to `terraform import`, rather than silently replacing a price Terraform did not set.
 

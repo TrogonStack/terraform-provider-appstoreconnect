@@ -197,3 +197,15 @@ func TestAccInAppPurchaseAvailability_EmptySetAndNullData(t *testing.T) {
 		},
 	})
 }
+
+func TestAccInAppPurchaseAvailability_RefusedNewTerritoriesFails(t *testing.T) {
+	fake, _, purchaseID := setupInAppPurchase(t)
+	fake.inAppPurchases.refuseNewTerritories = true
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config:      inAppPurchaseAvailabilityConfig(purchaseID, true, "USA"),
+			ExpectError: regexp.MustCompile("available_in_new_territories"),
+		}},
+	})
+}

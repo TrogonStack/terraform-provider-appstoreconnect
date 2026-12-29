@@ -547,3 +547,22 @@ func (c *apiClient) createInAppPurchaseAvailability(ctx context.Context, inAppPu
 	}
 	return &out.Data, nil
 }
+
+// App Store Connect replaces the entire schedule, including prices the
+// Terraform model cannot express. Only one open-ended base price is safe.
+func canReplaceManualPrice(prices []manualPrice, territory, pricePointID, day string) bool {
+	if territory == "" || pricePointID == "" {
+		return false
+	}
+	found := false
+	for _, price := range prices {
+		if price.endDate != "" && price.endDate <= day {
+			continue
+		}
+		if found || price.territory != territory || price.pricePointID != pricePointID || price.startDate > day || price.endDate != "" {
+			return false
+		}
+		found = true
+	}
+	return found
+}

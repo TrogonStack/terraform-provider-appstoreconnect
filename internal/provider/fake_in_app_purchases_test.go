@@ -23,7 +23,9 @@ type fakeInAppPurchases struct {
 	// missingAsNull makes the iapPriceSchedule and inAppPurchaseAvailability
 	// relationships of a purchase that has none answer with null data rather
 	// than not found.
-	missingAsNull bool
+	missingAsNull        bool
+	refuseNewTerritories bool
+
 	// refusedTerritories are left out of an availability the fake stores.
 	refusedTerritories []string
 
@@ -647,7 +649,7 @@ func (f *fakeAppStoreConnect) createInAppPurchaseAvailability(w http.ResponseWri
 		writeNotFound(w, "inAppPurchases", purchaseID)
 		return
 	}
-	availability := &fakeInAppPurchaseAvailability{availableInNewTerritories: in.Data.Attributes.AvailableInNewTerritories, territories: []string{}}
+	availability := &fakeInAppPurchaseAvailability{availableInNewTerritories: in.Data.Attributes.AvailableInNewTerritories && !f.inAppPurchases.refuseNewTerritories, territories: []string{}}
 	for _, t := range rel.AvailableTerritories.Data {
 		if t.Type != resourceTypeTerritories || !slices.Contains(f.appMetadata.territories, t.ID) {
 			writeError(w, http.StatusConflict, "ENTITY_ERROR.RELATIONSHIP.INVALID", fmt.Sprintf("unknown territory %s", t.ID))
