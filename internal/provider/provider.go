@@ -162,14 +162,15 @@ func (p *appStoreConnectProvider) Resources(ctx context.Context) []func() resour
 		newAppStoreVersionLocalization,
 		newAgeRatingDeclaration,
 		newAppAvailability,
+		newAppContentRightsDeclaration,
 	}
 }
 
 func (p *appStoreConnectProvider) DataSources(ctx context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
 		newAppDataSource,
-		newBundleIDDataSource,
 		newAppStoreVersionDataSource,
+		newBundleIDDataSource,
 	}
 }
 
