@@ -159,10 +159,10 @@ func (p *appStoreConnectProvider) Resources(ctx context.Context) []func() resour
 		newBetaRecruitmentCriteria,
 		newAppInfo,
 		newAppInfoLocalization,
+		newAppStoreVersionLocalization,
 		newAgeRatingDeclaration,
 		newAppAvailability,
 		newAppStoreVersion,
-		newAppStoreVersionLocalization,
 		newAppStoreReviewDetail,
 	}
 }
