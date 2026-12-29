@@ -4,8 +4,6 @@
 
 **The provider turns console clicks into reviewed configuration.** Bundle IDs, capabilities, registered devices, TestFlight groups and team invitations are usually set up by hand in App Store Connect and the Apple Developer website, which leaves no record a code review or a rollout pipeline can rely on. Expressing them as Terraform configuration puts those changes under review and makes them reproducible across apps and teams.
 
-**Resources are added one at a time, as they are needed.** This release ships the provider configuration, authentication and API client; no resources or data sources are exposed yet.
-
 ## Provider configuration
 
 ```hcl
@@ -28,4 +26,8 @@ Create the key in App Store Connect under Users and Access > Integrations > App 
 
 ## Resources
 
-None yet.
+Use [App Store version localizations](docs/resources/app_store_version_localization.md) for a release's support and marketing URLs. Import the existing locale first. Omitted fields keep their current values.
+
+Use [app info localizations](docs/resources/app_info_localization.md) for the app name and privacy policy URL. Include every optional field you want to keep. This resource clears omitted values.
+
+See the full [resource](docs/resources/) and [data source](docs/data-sources/) references.
