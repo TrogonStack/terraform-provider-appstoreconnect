@@ -63,8 +63,18 @@ func (c *apiClient) getVersionLocalization(ctx context.Context, id string) (*ver
 	return &out.Data, nil
 }
 
-func (c *apiClient) updateVersionLocalization(ctx context.Context, id string, changes map[string]string) (*versionLocalization, error) {
-	body := document[versionLocalization]{Data: versionLocalization{
+// appStoreVersionLocalizationUpdateAttributes maps an API attribute name to its
+// new value. A nil value is sent as JSON null, which clears the attribute.
+type appStoreVersionLocalizationUpdateAttributes map[string]*string
+
+type appStoreVersionLocalizationUpdate struct {
+	Type       resourceType                                `json:"type"`
+	ID         string                                      `json:"id"`
+	Attributes appStoreVersionLocalizationUpdateAttributes `json:"attributes"`
+}
+
+func (c *apiClient) updateVersionLocalization(ctx context.Context, id string, changes appStoreVersionLocalizationUpdateAttributes) (*versionLocalization, error) {
+	body := document[appStoreVersionLocalizationUpdate]{Data: appStoreVersionLocalizationUpdate{
 		Type:       resourceTypeAppStoreVersionLocalizations,
 		ID:         id,
 		Attributes: changes,
