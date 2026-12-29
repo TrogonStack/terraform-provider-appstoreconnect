@@ -7,11 +7,6 @@ import (
 	"time"
 )
 
-const (
-	resourceTypeAppStoreVersions             resourceType = "appStoreVersions"
-	resourceTypeAppStoreVersionLocalizations resourceType = "appStoreVersionLocalizations"
-)
-
 // appStoreVersionPlatforms are the values of the specification's Platform
 // enum, which filter[platform] accepts.
 var appStoreVersionPlatforms = []string{"IOS", "MAC_OS", "TV_OS", "VISION_OS"}
@@ -91,117 +86,10 @@ func (c *apiClient) listAppStoreVersions(ctx context.Context, appID, platform st
 	})
 	return items, nil
 }
-
 func (c *apiClient) getAppStoreVersion(ctx context.Context, id string) (*appStoreVersionResource, error) {
 	out := &document[appStoreVersionResource]{}
 	if err := c.get(ctx, "/v1/appStoreVersions/"+url.PathEscape(id), nil, out); err != nil {
 		return nil, err
 	}
 	return &out.Data, nil
-}
-
-// ---- appStoreVersionLocalizations ----
-
-type appStoreVersionLocalizationAttributes struct {
-	Locale          string `json:"locale"`
-	Description     string `json:"description"`
-	Keywords        string `json:"keywords"`
-	MarketingURL    string `json:"marketingUrl"`
-	PromotionalText string `json:"promotionalText"`
-	SupportURL      string `json:"supportUrl"`
-	WhatsNew        string `json:"whatsNew"`
-}
-
-type appStoreVersionLocalizationRelationships struct {
-	AppStoreVersion toOneRelationship `json:"appStoreVersion"`
-}
-
-type appStoreVersionLocalizationResource struct {
-	Type          resourceType                             `json:"type"`
-	ID            string                                   `json:"id"`
-	Attributes    appStoreVersionLocalizationAttributes    `json:"attributes"`
-	Relationships appStoreVersionLocalizationRelationships `json:"relationships"`
-}
-
-type appStoreVersionLocalizationCreateAttributes struct {
-	Locale          string  `json:"locale"`
-	Description     *string `json:"description,omitempty"`
-	Keywords        *string `json:"keywords,omitempty"`
-	MarketingURL    *string `json:"marketingUrl,omitempty"`
-	PromotionalText *string `json:"promotionalText,omitempty"`
-	SupportURL      *string `json:"supportUrl,omitempty"`
-	WhatsNew        *string `json:"whatsNew,omitempty"`
-}
-
-type appStoreVersionLocalizationCreate struct {
-	Type          resourceType                                `json:"type"`
-	Attributes    appStoreVersionLocalizationCreateAttributes `json:"attributes"`
-	Relationships appStoreVersionLocalizationRelationships    `json:"relationships"`
-}
-
-// appStoreVersionLocalizationUpdateAttributes maps an API attribute name to its
-// new value. A nil value is sent as JSON null, which clears the attribute.
-type appStoreVersionLocalizationUpdateAttributes map[string]*string
-
-type appStoreVersionLocalizationUpdate struct {
-	Type       resourceType                                `json:"type"`
-	ID         string                                      `json:"id"`
-	Attributes appStoreVersionLocalizationUpdateAttributes `json:"attributes"`
-}
-
-func appStoreVersionLink(versionID string) toOneRelationship {
-	return toOneRelationship{Data: &resourceIdentifier{Type: resourceTypeAppStoreVersions, ID: versionID}}
-}
-
-func (c *apiClient) createAppStoreVersionLocalization(ctx context.Context, versionID string, attributes appStoreVersionLocalizationCreateAttributes) (*appStoreVersionLocalizationResource, error) {
-	out := &document[appStoreVersionLocalizationResource]{}
-	in := document[appStoreVersionLocalizationCreate]{Data: appStoreVersionLocalizationCreate{
-		Type:          resourceTypeAppStoreVersionLocalizations,
-		Attributes:    attributes,
-		Relationships: appStoreVersionLocalizationRelationships{AppStoreVersion: appStoreVersionLink(versionID)},
-	}}
-	if err := c.post(ctx, "/v1/appStoreVersionLocalizations", in, out); err != nil {
-		return nil, err
-	}
-	out.Data.Relationships.AppStoreVersion = appStoreVersionLink(versionID)
-	return &out.Data, nil
-}
-
-func (c *apiClient) getAppStoreVersionLocalization(ctx context.Context, id string) (*appStoreVersionLocalizationResource, error) {
-	out := &document[appStoreVersionLocalizationResource]{}
-	if err := c.get(ctx, "/v1/appStoreVersionLocalizations/"+url.PathEscape(id), url.Values{"include": {"appStoreVersion"}}, out); err != nil {
-		return nil, err
-	}
-	return &out.Data, nil
-}
-
-func (c *apiClient) updateAppStoreVersionLocalization(ctx context.Context, id string, attributes appStoreVersionLocalizationUpdateAttributes) (*appStoreVersionLocalizationResource, error) {
-	out := &document[appStoreVersionLocalizationResource]{}
-	in := document[appStoreVersionLocalizationUpdate]{Data: appStoreVersionLocalizationUpdate{Type: resourceTypeAppStoreVersionLocalizations, ID: id, Attributes: attributes}}
-	if err := c.patch(ctx, "/v1/appStoreVersionLocalizations/"+url.PathEscape(id), in, out); err != nil {
-		return nil, err
-	}
-	return &out.Data, nil
-}
-
-func (c *apiClient) deleteAppStoreVersionLocalization(ctx context.Context, id string) error {
-	return c.delete(ctx, "/v1/appStoreVersionLocalizations/"+url.PathEscape(id), nil)
-}
-
-// findAppStoreVersionLocalizationByLocale lists every localization of the
-// version and matches the locale exactly, so it never depends on how the
-// server applies the filter[locale] query. It returns nil when there is none.
-func (c *apiClient) findAppStoreVersionLocalizationByLocale(ctx context.Context, versionID, locale string) (*appStoreVersionLocalizationResource, error) {
-	items, err := listAll[appStoreVersionLocalizationResource](ctx, c, "/v1/appStoreVersions/"+url.PathEscape(versionID)+"/appStoreVersionLocalizations", url.Values{"limit": {"200"}})
-	if err != nil {
-		return nil, err
-	}
-	for i := range items {
-		if items[i].Attributes.Locale == locale {
-			item := items[i]
-			item.Relationships.AppStoreVersion = appStoreVersionLink(versionID)
-			return &item, nil
-		}
-	}
-	return nil, nil
 }

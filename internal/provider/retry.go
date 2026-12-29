@@ -25,6 +25,9 @@ func (t methodTaggingTransport) RoundTrip(req *http.Request) (*http.Response, er
 func newRetryableClient(tokens bearerTokenSource) *http.Client {
 	client := retryablehttp.NewClient()
 	client.HTTPClient.Timeout = requestAttemptTimeout
+	// Both layers can follow redirects. Keep signed requests and bodies on the API origin.
+	stopRedirect := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	client.HTTPClient.CheckRedirect = stopRedirect
 	client.RetryMax = 5
 	client.CheckRetry = retryPolicy
 	client.ErrorHandler = retryablehttp.PassthroughErrorHandler
@@ -37,7 +40,7 @@ func newRetryableClient(tokens bearerTokenSource) *http.Client {
 		return nil
 	}
 	client.Logger = nil
-	return &http.Client{Transport: methodTaggingTransport{next: &retryablehttp.RoundTripper{Client: client}}}
+	return &http.Client{CheckRedirect: stopRedirect, Transport: methodTaggingTransport{next: &retryablehttp.RoundTripper{Client: client}}}
 }
 
 func retryPolicy(ctx context.Context, resp *http.Response, err error) (bool, error) {
@@ -51,6 +54,13 @@ func retryPolicy(ctx context.Context, resp *http.Response, err error) (bool, err
 		return true, nil
 	}
 	if resp.StatusCode == 429 {
+		return true, nil
+	}
+	// App Store Connect now and then answers a valid token with 401
+	// NOT_AUTHORIZED when many requests run at once, and accepts the same
+	// request a moment later. A retry signs a fresh token (PrepareRetry), and a
+	// token that is really wrong still fails after the last attempt.
+	if resp.StatusCode == http.StatusUnauthorized {
 		return true, nil
 	}
 	if resp.StatusCode >= 500 && resp.StatusCode != 501 {

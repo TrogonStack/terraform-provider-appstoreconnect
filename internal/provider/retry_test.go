@@ -25,6 +25,17 @@ func TestRetryPolicy_429_Retries(t *testing.T) {
 	}
 }
 
+func TestRetryPolicy_401_Retries(t *testing.T) {
+	resp := &http.Response{StatusCode: http.StatusUnauthorized}
+	retry, err := retryPolicy(context.Background(), resp, nil)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !retry {
+		t.Error("expected retry on a transient 401")
+	}
+}
+
 func TestRetryPolicy_500_Retries(t *testing.T) {
 	resp := &http.Response{StatusCode: 500}
 	retry, err := retryPolicy(context.Background(), resp, nil)
@@ -110,6 +121,7 @@ func TestRetryPolicy_PostNeverRetries(t *testing.T) {
 	}{
 		"server error":    {resp: &http.Response{StatusCode: 500}},
 		"rate limited":    {resp: &http.Response{StatusCode: 429}},
+		"unauthorized":    {resp: &http.Response{StatusCode: http.StatusUnauthorized}},
 		"transport error": {err: io.ErrUnexpectedEOF},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -218,6 +230,23 @@ func TestRetryableClient_RetriesIdempotentMethodsWithFreshTokens(t *testing.T) {
 	}
 }
 
+func TestRetryableClient_RetriesTransientUnauthorized(t *testing.T) {
+	client, requests := newRetryingTestClient(t, func(attempt int, w http.ResponseWriter) {
+		if attempt == 1 {
+			writeError(w, http.StatusUnauthorized, "NOT_AUTHORIZED", "Provide a properly configured and signed bearer token, and make sure that it has not expired.")
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+
+	if err := client.send(t.Context(), http.MethodGet, client.endpoint("/v1/items/ITEM", nil), nil, nil); err != nil {
+		t.Fatalf("expected the retry after a transient 401 to succeed, got %v", err)
+	}
+	if seen := requests(); len(seen) != 2 {
+		t.Fatalf("expected a retry, got %d attempts", len(seen))
+	}
+}
+
 func TestRetryableClient_ExhaustedRetriesKeepAppleErrors(t *testing.T) {
 	client, requests := newRetryingTestClient(t, func(_ int, w http.ResponseWriter) { unavailable(w) })
 
@@ -228,6 +257,23 @@ func TestRetryableClient_ExhaustedRetriesKeepAppleErrors(t *testing.T) {
 	}
 	if got := len(requests()); got != 6 {
 		t.Fatalf("expected the initial attempt plus 5 retries, got %d", got)
+	}
+}
+
+func TestRetryableClientRejectsRedirects(t *testing.T) {
+	for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodPatch} {
+		t.Run(method, func(t *testing.T) {
+			client, requests := newRetryingTestClient(t, func(attempt int, w http.ResponseWriter) {
+				if attempt == 1 {
+					w.Header().Set("Location", "/redirected")
+					w.WriteHeader(http.StatusTemporaryRedirect)
+				}
+			})
+			err := client.send(t.Context(), method, client.endpoint("/v1/items", nil), map[string]string{"name": "Example"}, nil)
+			if !hasStatus(err, http.StatusTemporaryRedirect) || len(requests()) != 1 {
+				t.Fatalf("expected one request and the original redirect response, got %d requests and %v", len(requests()), err)
+			}
+		})
 	}
 }
 

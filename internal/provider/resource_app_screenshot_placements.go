@@ -213,7 +213,7 @@ func (r *appScreenshotPlacementsResource) Create(ctx context.Context, req resour
 		return
 	}
 	localizationID := plan.AppStoreVersionLocalizationId.ValueString()
-	if _, err := r.client.getAppStoreVersionLocalization(ctx, localizationID); err != nil {
+	if _, err := r.client.getVersionLocalization(ctx, localizationID); err != nil {
 		if isNotFound(err) {
 			resp.Diagnostics.AddAttributeError(path.Root("app_store_version_localization_id"), "App Store Version Localization Not Found",
 				fmt.Sprintf("App Store Connect has no App Store version localization %q: %s", localizationID, err))
@@ -461,11 +461,11 @@ func (r *appScreenshotPlacementsResource) reconcile(ctx context.Context, m *appS
 
 // libraryOf finds the asset library of the app a localization belongs to.
 func (r *appScreenshotPlacementsResource) libraryOf(ctx context.Context, localizationID string) (string, error) {
-	localization, err := r.client.getAppStoreVersionLocalization(ctx, localizationID)
+	localization, err := r.client.getVersionLocalization(ctx, localizationID)
 	if err != nil {
 		return "", err
 	}
-	if localization.Relationships.AppStoreVersion.Data == nil {
+	if localization.Relationships == nil || localization.Relationships.AppStoreVersion.Data == nil {
 		return "", fmt.Errorf("the response did not name the version of localization %s", localizationID)
 	}
 	appID, err := r.client.getAppStoreVersionAppID(ctx, localization.Relationships.AppStoreVersion.Data.ID)
@@ -629,7 +629,7 @@ func (r *appScreenshotPlacementsResource) deleteRefusal(ctx context.Context, sta
 		apiErr.StatusCode == http.StatusUnauthorized || apiErr.StatusCode == http.StatusTooManyRequests {
 		return ""
 	}
-	if localization, getErr := r.client.getAppStoreVersionLocalization(ctx, state.AppStoreVersionLocalizationId.ValueString()); getErr == nil && localization.Relationships.AppStoreVersion.Data != nil {
+	if localization, getErr := r.client.getVersionLocalization(ctx, state.AppStoreVersionLocalizationId.ValueString()); getErr == nil && localization.Relationships != nil && localization.Relationships.AppStoreVersion.Data != nil {
 		if version, getErr := r.client.getAppStoreVersion(ctx, localization.Relationships.AppStoreVersion.Data.ID); getErr == nil && !version.Attributes.editable() {
 			return fmt.Sprintf("the version %s is in the state %s, which is not editable", version.Attributes.VersionString, version.Attributes.state())
 		}
@@ -673,7 +673,7 @@ func (r *appScreenshotPlacementsResource) ImportState(ctx context.Context, req r
 		resp.Diagnostics.AddError("Invalid Import ID", err.Error())
 		return
 	}
-	if _, err := r.client.getAppStoreVersionLocalization(ctx, id.localizationID); err != nil {
+	if _, err := r.client.getVersionLocalization(ctx, id.localizationID); err != nil {
 		resp.Diagnostics.AddError("API Error", fmt.Sprintf("Unable to read App Store version localization %s: %s", id.localizationID, err))
 		return
 	}

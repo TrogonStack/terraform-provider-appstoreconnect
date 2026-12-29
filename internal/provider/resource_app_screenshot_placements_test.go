@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
@@ -775,4 +776,10 @@ func TestAccAppScreenshotPlacements_FailedCreatePreservesCopiedPlacements(t *tes
 	if err := expectPlacementCounts(fake, placementCounts{})(nil); err != nil {
 		t.Fatal(err)
 	}
+}
+func fastCreateRetries(t *testing.T) {
+	t.Helper()
+	saved := createRetryDelays
+	createRetryDelays = make([]time.Duration, len(saved))
+	t.Cleanup(func() { createRetryDelays = saved })
 }
