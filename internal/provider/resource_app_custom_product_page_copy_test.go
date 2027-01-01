@@ -11,3 +11,11 @@ func TestKeywordDelta(t *testing.T) {
 		t.Fatal("unchanged keyword")
 	}
 }
+func TestCoverOrder(t *testing.T) {
+	for _, rows := range [][]screenshotPlacement{{{ID: "a"}, {ID: "b"}}, {{ID: "a"}, {ID: "c"}, {ID: "b"}}} {
+		got := coverOrder("c", rows).Data
+		if len(got) != 3 || got[0].ID != "c" || got[1].ID != "a" || got[2].ID != "b" {
+			t.Fatal(got)
+		}
+	}
+}
