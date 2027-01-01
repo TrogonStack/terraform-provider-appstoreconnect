@@ -36,6 +36,7 @@ func testAssetClient(t *testing.T, handler http.HandlerFunc) *http.Client {
 func TestAssetPreflight(t *testing.T) {
 	good := uploadOperation{URL: testAssetURL + "/part", Method: http.MethodPut, Length: 1}
 	last := good
+	last.URL = "https://store-test.object-storage.apple.com/part"
 	last.Offset = 1
 	if err := validateUploadOperations([]uploadOperation{last, good}, 2); err != nil {
 		t.Fatal(err)

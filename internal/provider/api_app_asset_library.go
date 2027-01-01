@@ -352,6 +352,9 @@ type includedResource struct {
 // particular order.
 func (c *apiClient) listScreenshotPlacements(ctx context.Context, localizationID, placementType, placementGroup string) ([]screenshotPlacement, error) {
 	path := "/v1/appStoreVersionLocalizations/" + url.PathEscape(localizationID) + "/placements"
+	return c.listScreenshotPlacementsAt(ctx, path, placementType, placementGroup)
+}
+func (c *apiClient) listScreenshotPlacementsAt(ctx context.Context, path, placementType, placementGroup string) ([]screenshotPlacement, error) {
 	endpoint := c.endpoint(path, url.Values{
 		"filter[placementType]":  {placementType},
 		"filter[placementGroup]": {placementGroup},
