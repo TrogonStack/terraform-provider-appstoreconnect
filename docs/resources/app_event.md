@@ -3,12 +3,12 @@
 page_title: "appstoreconnect_app_event Resource - appstoreconnect"
 subcategory: ""
 description: |-
-  Manages in-app event metadata. Events support one territory and one schedule. Import with app_id/id. Does not submit for review.
+  Manages in-app event metadata. All territories share one schedule. Import with app_id/id. Does not submit for review.
 ---
 
 # appstoreconnect_app_event (Resource)
 
-Manages in-app event metadata. Events support one territory and one schedule. Import with app_id/id. Does not submit for review.
+Manages in-app event metadata. All territories share one schedule. Import with app_id/id. Does not submit for review.
 
 
 
@@ -28,6 +28,10 @@ Manages in-app event metadata. Events support one territory and one schedule. Im
 - `purpose` (String)
 - `reference_name` (String)
 - `territory` (String) UTC timestamp (YYYY-MM-DDTHH:MM:SSZ) or three-letter territory code for territory.
+
+### Optional
+
+- `additional_territories` (Set of String) Other storefront codes sharing the same schedule.
 
 ### Read-Only
 

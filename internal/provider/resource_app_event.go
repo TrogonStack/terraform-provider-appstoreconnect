@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -68,11 +69,12 @@ func (r *eventResource) Schema(_ context.Context, _ resource.SchemaRequest, s *r
 		a[k] = f
 	}
 	if r.parent == "app" {
+		a["additional_territories"] = schema.SetAttribute{Optional: true, ElementType: types.StringType, Description: "Other storefront codes sharing the same schedule."}
 		for k := range scheduleKeys {
 			a[k] = schema.StringAttribute{Required: true, Description: "UTC timestamp (YYYY-MM-DDTHH:MM:SSZ) or three-letter territory code for territory."}
 		}
 	}
-	s.Schema = schema.Schema{Attributes: a, Description: "Manages in-app event metadata. Events support one territory and one schedule. Import with " + r.parentKey + "/id. Does not submit for review."}
+	s.Schema = schema.Schema{Attributes: a, Description: "Manages in-app event metadata. All territories share one schedule. Import with " + r.parentKey + "/id. Does not submit for review."}
 }
 
 type eventReply struct {
@@ -121,6 +123,21 @@ func (r *eventResource) write(ctx context.Context, p tfsdk.Plan, create bool, st
 		if err != nil {
 			d.AddError("Invalid schedule", err.Error())
 			return
+		}
+		var extra types.Set
+		d.Append(planned.GetAttribute(ctx, path.Root("additional_territories"), &extra)...)
+		if !extra.IsNull() {
+			var codes []string
+			d.Append(extra.ElementsAs(ctx, &codes, false)...)
+			if d.HasError() {
+				return
+			}
+			if slices.Contains(codes, v["territory"]) {
+				d.AddError("Duplicate territory", "Exclude territory from additional_territories.")
+				return
+			}
+			slices.Sort(codes)
+			schedule["territories"] = append([]string{v["territory"]}, codes...)
 		}
 		attrs["territorySchedules"] = []any{schedule}
 	}
@@ -190,12 +207,30 @@ func (r *eventResource) Read(ctx context.Context, q resource.ReadRequest, s *res
 	}
 	schedule, _ := schedules[0].(map[string]any)
 	territories, _ := schedule["territories"].([]any)
-	if len(territories) != 1 {
-		s.Diagnostics.AddError("Unsupported schedule", "Expected exactly one territory.")
+	if len(territories) == 0 {
+		s.Diagnostics.AddError("Unsupported schedule", "Expected at least one territory.")
 		return
 	}
+	base := eventValue(ctx, q.State, "territory", &s.Diagnostics)
+	if !slices.Contains(territories, any(base)) {
+		base = fmt.Sprint(territories[0])
+	}
+	var extra []string
+	for _, code := range territories {
+		if code != base {
+			extra = append(extra, fmt.Sprint(code))
+		}
+	}
+	var prior types.Set
+	s.Diagnostics.Append(q.State.GetAttribute(ctx, path.Root("additional_territories"), &prior)...)
+	if len(extra) > 0 || !prior.IsNull() {
+		if extra == nil {
+			extra = []string{}
+		}
+		s.Diagnostics.Append(s.State.SetAttribute(ctx, path.Root("additional_territories"), extra)...)
+	}
 	for k, api := range scheduleKeys {
-		v := territories[0]
+		v := any(base)
 		if k != "territory" {
 			t, e := time.Parse(time.RFC3339, fmt.Sprint(schedule[api]))
 			if e != nil {
