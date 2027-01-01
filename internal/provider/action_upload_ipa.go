@@ -38,7 +38,7 @@ type uploadInput struct {
 }
 
 func (*appStoreConnectProvider) Actions(context.Context) []func() action.Action {
-	return []func() action.Action{func() action.Action { return &uploadIPA{} }}
+	return []func() action.Action{func() action.Action { return &uploadIPA{} }, func() action.Action { return &eventReview{} }}
 }
 
 func (*uploadIPA) Metadata(_ context.Context, r action.MetadataRequest, s *action.MetadataResponse) {
@@ -335,7 +335,6 @@ func stagePackage(source, destination string) error {
 	}
 	return closeErr
 }
-
 
 func (a *uploadIPA) deliver(ctx context.Context, v uploadInput) error {
 	if a.cfg == nil {
