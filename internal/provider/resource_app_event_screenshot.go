@@ -92,7 +92,14 @@ func (r *eventShot) Create(ctx context.Context, q resource.CreateRequest, s *res
 	m.ID = types.StringValue(res.Data.ID)
 	s.Diagnostics.Append(s.State.Set(ctx, &m)...)
 	if err = uploadAsset(ctx, assetUploadClient, res.Data.Attributes.UploadOperations, b); err != nil {
-		s.Diagnostics.AddError("Upload event screenshot", err.Error())
+		detail := err.Error()
+		for _, op := range res.Data.Attributes.UploadOperations {
+			if u, e := url.Parse(op.URL); e == nil {
+				detail += " (host: " + u.Hostname() + ")"
+				break
+			}
+		}
+		s.Diagnostics.AddError("Upload event screenshot", detail)
 		return
 	}
 	commit := map[string]any{"data": map[string]any{"type": "appEventScreenshots", "id": res.Data.ID, "attributes": map[string]bool{"uploaded": true}}}
