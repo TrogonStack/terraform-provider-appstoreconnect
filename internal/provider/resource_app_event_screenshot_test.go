@@ -43,3 +43,13 @@ func TestEventShot(t *testing.T) {
 		t.Fatal("accepted wrong slot")
 	}
 }
+func TestEventStorageHost(t *testing.T) {
+	op := uploadOperation{Method: "PUT", URL: "https://northamerica-1.object-storage.apple.com/part", Length: 1}
+	if err := validateUploadOperations([]uploadOperation{op}, 1); err != nil {
+		t.Fatal(err)
+	}
+	op.URL = "https://northamerica-1.object-storage.apple.com.invalid/part"
+	if validateUploadOperations([]uploadOperation{op}, 1) == nil {
+		t.Fatal("invalid suffix accepted")
+	}
+}
