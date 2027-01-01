@@ -14,6 +14,9 @@ type apiErrorSource struct {
 }
 
 type apiErrorDetail struct {
+	Meta struct {
+		AssociatedErrors map[string][]apiErrorDetail `json:"associatedErrors"`
+	} `json:"meta"`
 	Status string          `json:"status"`
 	Code   string          `json:"code"`
 	Title  string          `json:"title"`
@@ -63,6 +66,16 @@ func (e *apiError) Error() string {
 	messages := make([]string, 0, len(e.Errors))
 	for _, d := range e.Errors {
 		messages = append(messages, fmt.Sprintf("%s: %s", d.Code, d.message()))
+		seen := map[string]bool{}
+		for _, list := range d.Meta.AssociatedErrors {
+			for _, child := range list {
+				msg := child.Code + ": " + child.message()
+				if !seen[msg] && len(seen) < 8 {
+					messages = append(messages, msg)
+					seen[msg] = true
+				}
+			}
+		}
 	}
 	return fmt.Sprintf("App Store Connect API returned HTTP %d: %s", e.StatusCode, strings.Join(messages, "; "))
 }

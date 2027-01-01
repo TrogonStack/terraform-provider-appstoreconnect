@@ -147,6 +147,9 @@ func (p *appStoreConnectProvider) Configure(ctx context.Context, req provider.Co
 
 func (p *appStoreConnectProvider) Resources(ctx context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
+		newAppEvent,
+		newAppEventLocalization,
+		newEventScreenshot,
 		newBetaGroup,
 		newBundleID,
 		newBundleIDCapability,

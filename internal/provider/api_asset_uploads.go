@@ -40,7 +40,7 @@ func validateUploadOperations(operations []uploadOperation, size int64) error {
 		next += op.Length
 		target, err := url.Parse(op.URL)
 		if err != nil || target.Scheme != "https" || target.User != nil || (target.Port() != "" && target.Port() != "443") || target.Fragment != "" ||
-			!strings.HasSuffix(strings.ToLower(target.Hostname()), ".blobstore.apple.com") {
+			(!strings.HasSuffix(strings.ToLower(target.Hostname()), ".blobstore.apple.com") && !strings.HasSuffix(strings.ToLower(target.Hostname()), ".object-storage.apple.com")) {
 			return errors.New("expected an HTTPS upload URL on Apple Blob Storage")
 		}
 		if op.Method != http.MethodPut {

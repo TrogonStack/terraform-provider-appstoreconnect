@@ -44,7 +44,7 @@ func (r *appStoreVersionLocalizationResource) Metadata(_ context.Context, req re
 func (r *appStoreVersionLocalizationResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	nonEmpty := []validator.String{stringvalidator.LengthAtLeast(1)}
 	field := func(description string, limits ...validator.String) schema.StringAttribute {
-		return schema.StringAttribute{Optional: true, Computed: true, Validators: limits, MarkdownDescription: description}
+		return schema.StringAttribute{Optional: true, Computed: true, PlanModifiers: []planmodifier.String{keepUnmanagedText{}}, Validators: limits, MarkdownDescription: description}
 	}
 	replace := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
@@ -247,4 +247,18 @@ func (r *appStoreVersionLocalizationResource) ImportState(ctx context.Context, r
 	}
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), item.ID)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("app_store_version_id"), first)...)
+}
+
+// Omitted localization fields are not part of the PATCH. Keep their values,
+// including null, visible in the plan when editing only release notes.
+type keepUnmanagedText struct{}
+
+func (keepUnmanagedText) Description(context.Context) string {
+	return "Keep unconfigured text on updates."
+}
+func (m keepUnmanagedText) MarkdownDescription(ctx context.Context) string { return m.Description(ctx) }
+func (keepUnmanagedText) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	if !req.State.Raw.IsNull() && req.ConfigValue.IsNull() && req.PlanValue.IsUnknown() {
+		resp.PlanValue = req.StateValue
+	}
 }
