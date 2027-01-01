@@ -28,7 +28,7 @@ type eventResource struct {
 }
 
 func newAppEvent() resource.Resource {
-	return &eventResource{suffix: "app_event", collection: "appEvents", parent: "app", parentType: "apps", parentKey: "app_id", fields: map[string]string{"reference_name": "referenceName", "badge": "badge", "deep_link": "deepLink", "primary_locale": "primaryLocale", "priority": "priority", "purpose": "purpose"}}
+	return &eventResource{suffix: "app_event", collection: "appEvents", parent: "app", parentType: "apps", parentKey: "app_id", fields: map[string]string{"reference_name": "referenceName", "badge": "badge", "deep_link": "deepLink", "primary_locale": "primaryLocale", "priority": "priority", "purpose": "purpose", "purchase_requirement": "purchaseRequirement"}}
 }
 func newAppEventLocalization() resource.Resource {
 	return &eventResource{suffix: "app_event_localization", collection: "appEventLocalizations", parent: "appEvent", parentType: "appEvents", parentKey: "app_event_id", fields: map[string]string{"locale": "locale", "name": "name", "short_description": "shortDescription", "long_description": "longDescription"}}
@@ -63,6 +63,8 @@ func (r *eventResource) Schema(_ context.Context, _ resource.SchemaRequest, s *r
 			f.Validators = []validator.String{stringvalidator.OneOf("LIVE_EVENT", "PREMIERE", "CHALLENGE", "COMPETITION", "NEW_SEASON", "MAJOR_UPDATE", "SPECIAL_EVENT")}
 		case "priority":
 			f.Validators = []validator.String{stringvalidator.OneOf("NORMAL", "HIGH")}
+		case "purchase_requirement":
+			f = schema.StringAttribute{Optional: true, Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}}
 		case "purpose":
 			f.Validators = []validator.String{stringvalidator.OneOf("APPROPRIATE_FOR_ALL_USERS", "ATTRACT_NEW_USERS", "KEEP_ACTIVE_USERS_INFORMED", "BRING_BACK_LAPSED_USERS")}
 		}
@@ -111,7 +113,10 @@ func (r *eventResource) write(ctx context.Context, p tfsdk.Plan, create bool, st
 	attrs := map[string]any{}
 	for k, api := range r.fields {
 		if create || k != "locale" {
-			attrs[api] = eventValue(ctx, planned, k, d)
+			val := eventValue(ctx, planned, k, d)
+			if k != "purchase_requirement" || val != "" {
+				attrs[api] = val
+			}
 		}
 	}
 	if r.parent == "app" {

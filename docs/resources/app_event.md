@@ -31,6 +31,8 @@ Manages in-app event metadata. All territories share one schedule. Import with a
 
 ### Optional
 
+- `purchase_requirement` (String) Set explicitly before review. Use `NO_COST_ASSOCIATED` for a free event.
+
 - `additional_territories` (Set of String) Other storefront codes sharing the same schedule.
 
 ### Read-Only

@@ -26,6 +26,7 @@ func TestEventRoundTrip(t *testing.T) {
 				values[k] = types.StringValue(k)
 			}
 			if r.parent == "app" {
+				values["purchase_requirement"] = types.StringValue("NO_COST_ASSOCIATED")
 				values["additional_territories"] = types.SetValueMust(types.StringType, []attr.Value{types.StringValue("CAN"), types.StringValue("FRA")})
 				for k, v := range map[string]string{"publish_start": "2030-01-01T00:00:00Z", "event_start": "2030-01-02T00:00:00Z", "event_end": "2030-01-09T00:00:00Z", "territory": "USA"} {
 					values[k] = types.StringValue(v)
