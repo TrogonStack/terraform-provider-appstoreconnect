@@ -200,6 +200,10 @@ func (r *eventResource) Read(ctx context.Context, q resource.ReadRequest, s *res
 	s.State = q.State
 	a := reply.Data.Attributes
 	for k, api := range r.fields {
+		if a[api] == nil {
+			s.Diagnostics.Append(s.State.SetAttribute(ctx, path.Root(k), types.StringNull())...)
+			continue
+		}
 		s.Diagnostics.Append(s.State.SetAttribute(ctx, path.Root(k), a[api])...)
 	}
 	if r.parent != "app" {
