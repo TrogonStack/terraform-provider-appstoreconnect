@@ -58,7 +58,7 @@ func (r *eventResource) Schema(_ context.Context, _ resource.SchemaRequest, s *r
 		case "locale":
 			f.PlanModifiers = fixed
 		case "name", "short_description", "long_description":
-			f.Validators = []validator.String{stringvalidator.LengthBetween(1, map[string]int{"name": 30, "short_description": 50, "long_description": 120}[k])}
+			f.Validators = []validator.String{stringvalidator.UTF8LengthBetween(1, map[string]int{"name": 30, "short_description": 50, "long_description": 120}[k])}
 		case "badge":
 			f.Validators = []validator.String{stringvalidator.OneOf("LIVE_EVENT", "PREMIERE", "CHALLENGE", "COMPETITION", "NEW_SEASON", "MAJOR_UPDATE", "SPECIAL_EVENT")}
 		case "priority":
