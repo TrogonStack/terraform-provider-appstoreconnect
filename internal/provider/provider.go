@@ -149,6 +149,7 @@ func (p *appStoreConnectProvider) Resources(ctx context.Context) []func() resour
 	return []func() resource.Resource{
 		newAppEvent,
 		newAppEventLocalization,
+		newEventScreenshot,
 		newBetaGroup,
 		newBundleID,
 		newBundleIDCapability,
