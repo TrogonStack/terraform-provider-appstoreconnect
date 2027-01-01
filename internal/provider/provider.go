@@ -149,6 +149,7 @@ func (p *appStoreConnectProvider) Resources(ctx context.Context) []func() resour
 	return []func() resource.Resource{
 		newBetaGroup,
 		newCustomProductPage,
+		newPageCopy,
 		newBundleID,
 		newBundleIDCapability,
 		newBetaTester,
